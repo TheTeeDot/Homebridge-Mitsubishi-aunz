@@ -86,6 +86,11 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     return true;
   }
 
+  /** The shared Melview login, for accessories that read more than unit status. */
+  get melview(): MelviewClient | undefined {
+    return this.client;
+  }
+
   private powerGuard(): PowerGuard | undefined {
     const { shortCycleGuard, minOffMinutes, minRunMinutes } = this.settings;
     return shortCycleGuard ? { minOffMs: minOffMinutes * 60_000, minRunMs: minRunMinutes * 60_000 } : undefined;

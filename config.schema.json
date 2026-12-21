@@ -142,6 +142,12 @@
         "type": "boolean",
         "default": false
       },
+      "eveEnergy": {
+        "title": "Energy in the Eve app (HomeKit mode)",
+        "description": "For units with Mitsubishi energy monitoring: shows total energy (kWh) and the latest hour's average power (W) in the Eve app. Apple Home doesn't show these; for Apple Home's Energy view use Matter mode instead. Figures are Mitsubishi's hourly estimates.",
+        "type": "boolean",
+        "default": false
+      },
       "shortCycleGuard": {
         "title": "Compressor short-cycle guard",
         "description": "Protects the compressor from rapid on/off cycling caused by HomeKit automations. A turn-on that comes too soon after the unit stopped, or a turn-off too soon after it started, is held and sent when the time is up. Home shows the change straight away, and the newest request wins. The remote, wall controller and Wi-Fi Control app are never held back.",
@@ -211,6 +217,7 @@
         "faultSensor",
         "wifiSignal",
         "wifiLowPercent",
+        "eveEnergy",
         "shortCycleGuard",
         "minOffMinutes",
         "minRunMinutes"

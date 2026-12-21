@@ -8,6 +8,7 @@ import {
 } from './melview/capabilities.js';
 import * as cmd from './melview/commands.js';
 import { Mode } from './melview/types.js';
+import { EveEnergy } from './eveEnergy.js';
 import { MelviewUnit } from './melview/unit.js';
 import { homeKitName, modelName, isZoneId } from './melview/validate.js';
 import type { MelviewPlatform } from './platform.js';
@@ -27,6 +28,7 @@ export class MelviewAccessory {
   private lastOutdoor?: number;
   private lastOutdoorRaw?: unknown = null;
   private wifiService?: Service;
+  private eve?: EveEnergy;
   private readonly alerts = new Map<string, { service: Service; get: () => boolean }>();
   /** Mode HomeKit last asked for, so a threshold sent in the same tap is checked against it. */
   private targetMode?: HvacMode;
@@ -160,6 +162,17 @@ export class MelviewAccessory {
     // ---- Alert sensors: contact sensors that read "Open" while the condition is happening, so HomeKit can notify ----
     this.alertSensor('defrost', 'Defrost', settings.defrostSensor && supportedModes(caps).heat, () => isDefrosting(this.unit.state));
     this.alertSensor('fault', 'Fault', settings.faultSensor, () => this.faulted());
+
+    // ---- Energy in the Eve app (Apple Home doesn't show energy for HomeKit accessories) ----
+    if (settings.eveEnergy && caps.hasenergy === 1 && platform.melview) {
+      this.eve = new EveEnergy(platform.api, platform.log, platform.melview, unit, this.heaterCooler);
+      void this.eve.start();
+    } else {
+      if (settings.eveEnergy) {
+        platform.log.info(`${unit.name}: no Mitsubishi energy monitoring reported, so no energy in Eve`);
+      }
+      EveEnergy.remove(platform.api, this.heaterCooler);
+    }
 
     // ---- Wi-Fi signal, shown as a battery level since HomeKit has no signal characteristic ----
     if (settings.wifiSignal) {
@@ -512,6 +525,7 @@ export class MelviewAccessory {
   }
 
   dispose(): void {
+    this.eve?.dispose();
     this.unit.off('update', this.onUpdate);
     this.unit.dispose();
   }

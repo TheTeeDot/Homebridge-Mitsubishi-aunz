@@ -20,6 +20,7 @@ export interface PluginConfig {
   outdoorAccessory: boolean;
   roomTemperatureAccessory: boolean;
   shortCycleGuard: boolean;
+  eveEnergy: boolean;
   minOffMinutes: number;
   minRunMinutes: number;
   wifiLowPercent: number;
@@ -63,6 +64,7 @@ export function readConfig(config: PlatformConfig): PluginConfig {
     outdoorAccessory: bool(config.outdoorAccessory, false),
     roomTemperatureAccessory: bool(config.roomTemperatureAccessory, false),
     shortCycleGuard: bool(config.shortCycleGuard, false),
+    eveEnergy: bool(config.eveEnergy, false),
     minOffMinutes: minutes(config.minOffMinutes, 3),
     minRunMinutes: minutes(config.minRunMinutes, 5),
     wifiLowPercent: Number.isFinite(Number(config.wifiLowPercent)) ? Math.min(100, Math.max(0, Number(config.wifiLowPercent))) : 30,

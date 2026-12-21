@@ -70,6 +70,12 @@ export class EnergyLedger {
     return this.data.settledWh + Object.values(this.data.open).reduce((a, b) => a + b, 0);
   }
 
+  /** Wh in the most recent reported hour (0 when there is none). */
+  get latestHourWh(): number {
+    const keys = Object.keys(this.data.open).sort();
+    return keys.length > 0 ? this.data.open[keys[keys.length - 1]] : 0;
+  }
+
   toJSON(): EnergyLedgerData {
     return { ...this.data, open: { ...this.data.open } };
   }
