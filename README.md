@@ -6,7 +6,7 @@ Control Mitsubishi Electric air conditioners and heat pumps from Apple HomeKit t
 
 This plugin is **not** for the European/US MELCloud or MELCloud Home services.
 
-- Homebridge 1.8 or 2.x, Node.js 22.12+ or 24 (Homebridge 2.6 itself needs Node 22.20+)
+- Homebridge 1.8 or 2.x, Node.js 22.12+, 24 or 26 (Homebridge 2.6 itself needs Node 22.20+)
 - No runtime dependencies: it uses Node's built-in `fetch`
 
 ## What you get
