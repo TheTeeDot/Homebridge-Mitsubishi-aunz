@@ -4,6 +4,7 @@
 
 - New `roomTemperatureAccessory` setting: the temperature the unit measures can also be its own temperature sensor (`<Unit> Temperature`), so you can put it in any room and use it in automations. Off by default.
 - The plugin settings page has a **Load from Melview** button that lists your buildings and units with tick boxes, so you can leave any out without typing IDs. This adds the plugin's first runtime dependency, Homebridge's own `@homebridge/plugin-ui-utils`.
+- New compressor short-cycle guard (`shortCycleGuard`, off by default). When HomeKit turns the unit on too soon after it stopped, or off too soon after it started, the change is held and sent once the minimum time is up. Home shows the change straight away, the newest request wins, and the remote, wall controller and Wi-Fi Control app are never held back. The minimum off and run times are settings, in minutes (1 to 30, default 3 and 5).
 
 ## 0.3.0 (2026-12-22)
 

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 
 import { MelviewClient, MelviewLogger } from './client.js';
-import { Command, joinCommands } from './commands.js';
+import { Command, joinCommands, power } from './commands.js';
 import { MelviewCapabilities, MelviewState } from './types.js';
 
 /** Wait this long for more changes (e.g. a temperature slider drag) before sending. */
@@ -16,6 +16,12 @@ const STATE_KEYS: (keyof MelviewState)[] = [
   'airdir', 'airdirh', 'fault', 'error', 'zones',
 ];
 
+/** Short-cycle guard: minimum times between compressor starts and stops. */
+export interface PowerGuard {
+  minOffMs: number;
+  minRunMs: number;
+}
+
 interface Waiter {
   resolve: () => void;
   reject: (e: unknown) => void;
@@ -27,8 +33,14 @@ interface Waiter {
  */
 export class MelviewUnit extends EventEmitter {
   caps: MelviewCapabilities = {};
-  state?: MelviewState;
   online = false;
+  private raw?: MelviewState;
+  /** Power change held back by the short-cycle guard; HomeKit shows it straight away. */
+  private held?: { on: boolean; timer: NodeJS.Timeout };
+  private guard?: PowerGuard;
+  /** When the unit last turned on or off (0 if not seen yet). */
+  private powerChangedAt = 0;
+  private lastPower?: boolean;
   /** Raw `wifi` value from Melview's unit list. */
   wifi?: unknown;
   private pending: Command[] = [];
@@ -48,6 +60,59 @@ export class MelviewUnit extends EventEmitter {
     private readonly now: () => number = Date.now,
   ) {
     super();
+  }
+
+  /** The unit's state, with any power change the guard is holding shown as done. */
+  get state(): MelviewState | undefined {
+    if (!this.raw || !this.held) {
+      return this.raw;
+    }
+    return { ...this.raw, power: this.held.on ? 1 : 0 };
+  }
+
+  set state(value: MelviewState | undefined) {
+    this.raw = value;
+    this.notePower();
+  }
+
+  /** Turn the short-cycle guard on (with its minimum times) or off. */
+  setPowerGuard(guard: PowerGuard | undefined): void {
+    this.guard = guard && (guard.minOffMs > 0 || guard.minRunMs > 0) ? guard : undefined;
+  }
+
+  /** Track power changes from any source: HomeKit, the remote or the app. */
+  private notePower(): void {
+    if (!this.raw) {
+      return;
+    }
+    const on = !!this.raw.power;
+    if (this.lastPower !== undefined && on !== this.lastPower) {
+      this.powerChangedAt = this.now();
+    }
+    this.lastPower = on;
+    if (this.held && this.held.on === on) {
+      this.clearHeld(); // it got there anyway (remote, app or wall controller)
+    }
+  }
+
+  private clearHeld(): void {
+    if (this.held) {
+      clearTimeout(this.held.timer);
+      this.held = undefined;
+    }
+  }
+
+  /**
+   * How long the guard wants a power change to wait, in ms (0 = send now).
+   * Changes from the remote or the app are never held; only this plugin's.
+   */
+  private guardDelay(on: boolean): number {
+    if (!this.guard || !this.raw || this.powerChangedAt === 0 || on === !!this.raw.power) {
+      return 0;
+    }
+    const since = this.now() - this.powerChangedAt;
+    const minimum = on ? this.guard.minOffMs : this.guard.minRunMs;
+    return Math.max(0, minimum - since);
   }
 
   async refreshCapabilities(): Promise<void> {
@@ -115,10 +180,25 @@ export class MelviewUnit extends EventEmitter {
 
   private flush(): void {
     this.timer = undefined;
-    const commands = this.pending;
+    let commands = this.pending;
     const waiters = this.waiters;
     this.pending = [];
     this.waiters = [];
+    const powerCommand = [...commands].reverse().find(c => c.key === 'PW');
+    if (powerCommand) {
+      // The newest power request replaces one the guard is holding.
+      const wasHeld = !!this.held;
+      this.clearHeld();
+      const on = powerCommand.text === 'PW1';
+      const delay = this.guardDelay(on);
+      if (delay > 0) {
+        this.holdPower(on, delay);
+        commands = commands.filter(c => c.key !== 'PW');
+      } else if (wasHeld && this.raw && !!this.raw.power === on) {
+        commands = commands.filter(c => c.key !== 'PW'); // already there: the held change is simply dropped
+        this.emit('update');
+      }
+    }
     if (commands.length === 0) {
       waiters.forEach(w => w.resolve());
       return;
@@ -143,11 +223,27 @@ export class MelviewUnit extends EventEmitter {
     });
   }
 
+  private holdPower(on: boolean, delay: number): void {
+    const seconds = Math.ceil(delay / 1000);
+    const wait = seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+    this.log.info(`${this.name}: holding ${on ? 'PW1' : 'PW0'} for ${wait} ` +
+      `(short-cycle guard: minimum ${on ? 'off' : 'run'} time)`);
+    const timer = setTimeout(() => {
+      this.held = undefined;
+      if (!this.disposed && this.raw && !!this.raw.power !== on) {
+        this.send(power(on)).catch(() => undefined); // failures are logged by flush
+      }
+    }, delay);
+    timer.unref?.();
+    this.held = { on, timer };
+    this.emit('update');
+  }
+
   private applyReply(reply: Partial<MelviewState>): void {
-    if (!this.state) {
+    if (!this.raw) {
       return;
     }
-    const next = { ...this.state } as unknown as Record<string, unknown>;
+    const next = { ...this.raw } as unknown as Record<string, unknown>;
     for (const key of STATE_KEYS) {
       if (reply[key] !== undefined) {
         next[key] = reply[key];
@@ -193,6 +289,7 @@ export class MelviewUnit extends EventEmitter {
   /** Cancel queued work on shutdown. */
   dispose(): void {
     this.disposed = true;
+    this.clearHeld();
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = undefined;

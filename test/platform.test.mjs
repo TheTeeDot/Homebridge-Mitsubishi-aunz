@@ -365,3 +365,14 @@ test('no room temperature accessory unless switched on', async () => {
   await launch();
   assert.equal(api.registered.find(a => a.UUID === api.hap.uuid.generate('melview-room:123')), undefined);
 });
+
+test('short-cycle guard settings: off by default, minutes from 1 to 30', async () => {
+  const { readConfig } = await import('../dist/config.js');
+  const base = { platform: 'x' };
+  assert.equal(readConfig(base).shortCycleGuard, false);
+  assert.equal(readConfig(base).minOffMinutes, 3);
+  assert.equal(readConfig(base).minRunMinutes, 5);
+  assert.equal(readConfig({ ...base, minOffMinutes: 0 }).minOffMinutes, 1);
+  assert.equal(readConfig({ ...base, minRunMinutes: 99 }).minRunMinutes, 30);
+  assert.equal(readConfig({ ...base, minRunMinutes: 'x' }).minRunMinutes, 5);
+});

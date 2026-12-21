@@ -51,6 +51,8 @@ Use the Homebridge UI, or add this to `config.json`:
 | `roomTemperatureAccessory` | `false` | Publish the temperature the unit measures as its own temperature sensor (`<Unit> Temperature`), so it can go in any room and drive automations. The air conditioner still shows it too. HomeKit mode only. |
 | `defrostSensor` | `false` | Contact sensor, Open during defrost or pre-heat. |
 | `faultSensor` | `false` | Contact sensor, Open while the unit reports a fault or can't be reached. |
+| `shortCycleGuard` | `false` | Protects the compressor from rapid on/off cycling caused by automations. A turn-on too soon after a stop, or a turn-off too soon after a start, is held and sent when the time is up (logged as `holding PW1 for 2m 10s`). Home shows the change at once; the newest request wins; the remote, wall controller and app are never held back. |
+| `minOffMinutes` / `minRunMinutes` | `3` / `5` | The guard's minimum off and run times, in minutes (1–30). |
 | `wifiSignal` | `false` | Shows the adapter's Wi-Fi signal as a battery level, as a percentage of full signal (Melview reports bars: 1 bar is 25%, 4 bars 100%), refreshed every 10 minutes. HomeKit mode only. |
 | `wifiLowPercent` | `30` | Below this level Home shows a low-battery alert, so you hear about a weak signal. |
 | `zones` | `true` | One switch per zone on ducted units. |

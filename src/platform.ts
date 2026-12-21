@@ -9,7 +9,7 @@ import { TemperatureAccessory, TemperatureKind, temperatureAccessoryName, temper
 import { VaneAccessory } from './vaneAccessory.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
-import { MelviewUnit } from './melview/unit.js';
+import { MelviewUnit, PowerGuard } from './melview/unit.js';
 import { homeKitName, isSafeId, logText } from './melview/validate.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 
@@ -84,6 +84,11 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       return false;
     }
     return true;
+  }
+
+  private powerGuard(): PowerGuard | undefined {
+    const { shortCycleGuard, minOffMinutes, minRunMinutes } = this.settings;
+    return shortCycleGuard ? { minOffMs: minOffMinutes * 60_000, minRunMs: minRunMinutes * 60_000 } : undefined;
   }
 
   private isIgnoredBuilding(building: { buildingid: string; building: string }): boolean {
@@ -176,6 +181,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     }
     let accessory = this.cached.get(uuid);
     const unit = new MelviewUnit(this.client!, unitId, room, this.log, this.settings.localControl);
+    unit.setPowerGuard(this.powerGuard());
     try {
       await unit.refreshCapabilities();
     } catch (e) {
@@ -295,6 +301,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   /** Matter mode: publish the unit as a Matter air conditioner. Returns its Matter UUID. */
   private async setUpMatterUnit(hapUuid: string, unitId: string, room: string): Promise<string> {
     const unit = new MelviewUnit(this.client!, unitId, room, this.log, this.settings.localControl);
+    unit.setPowerGuard(this.powerGuard());
     await unit.refreshCapabilities();
     await unit.poll(true);
     this.logCapabilities(unit);

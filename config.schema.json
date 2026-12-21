@@ -142,6 +142,30 @@
         "type": "boolean",
         "default": false
       },
+      "shortCycleGuard": {
+        "title": "Compressor short-cycle guard",
+        "description": "Protects the compressor from rapid on/off cycling caused by HomeKit automations. A turn-on that comes too soon after the unit stopped, or a turn-off too soon after it started, is held and sent when the time is up. Home shows the change straight away, and the newest request wins. The remote, wall controller and Wi-Fi Control app are never held back.",
+        "type": "boolean",
+        "default": false
+      },
+      "minOffMinutes": {
+        "title": "Minimum off time (minutes)",
+        "description": "How long the unit stays off before HomeKit can turn it back on.",
+        "type": "number",
+        "default": 3,
+        "minimum": 1,
+        "maximum": 30,
+        "condition": { "functionBody": "return model.shortCycleGuard === true;" }
+      },
+      "minRunMinutes": {
+        "title": "Minimum run time (minutes)",
+        "description": "How long the unit runs before HomeKit can turn it off.",
+        "type": "number",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 30,
+        "condition": { "functionBody": "return model.shortCycleGuard === true;" }
+      },
       "wifiSignal": {
         "title": "Wi-Fi signal as a battery level",
         "description": "Shows each adapter's Wi-Fi signal strength as a battery percentage (HomeKit has no signal reading), with a low-battery alert when the signal is weak. HomeKit mode only.",
@@ -186,7 +210,10 @@
         "defrostSensor",
         "faultSensor",
         "wifiSignal",
-        "wifiLowPercent"
+        "wifiLowPercent",
+        "shortCycleGuard",
+        "minOffMinutes",
+        "minRunMinutes"
       ]
     },
     {

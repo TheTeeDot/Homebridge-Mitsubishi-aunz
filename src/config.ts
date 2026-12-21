@@ -19,6 +19,9 @@ export interface PluginConfig {
   wifiSignal: boolean;
   outdoorAccessory: boolean;
   roomTemperatureAccessory: boolean;
+  shortCycleGuard: boolean;
+  minOffMinutes: number;
+  minRunMinutes: number;
   wifiLowPercent: number;
   defrostSensor: boolean;
   faultSensor: boolean;
@@ -27,6 +30,12 @@ export interface PluginConfig {
 }
 
 const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+
+/** Minutes from 1 to 30, or the default (Mitsubishi's usual 3 off / 5 run). */
+function minutes(value: unknown, fallback: number): number {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
+  return Number.isFinite(n) ? Math.min(30, Math.max(1, n)) : fallback;
+}
 
 export function readConfig(config: PlatformConfig): PluginConfig {
   const poll = Number(config.pollInterval ?? 30);
@@ -53,6 +62,9 @@ export function readConfig(config: PlatformConfig): PluginConfig {
     wifiSignal: bool(config.wifiSignal, false),
     outdoorAccessory: bool(config.outdoorAccessory, false),
     roomTemperatureAccessory: bool(config.roomTemperatureAccessory, false),
+    shortCycleGuard: bool(config.shortCycleGuard, false),
+    minOffMinutes: minutes(config.minOffMinutes, 3),
+    minRunMinutes: minutes(config.minRunMinutes, 5),
     wifiLowPercent: Number.isFinite(Number(config.wifiLowPercent)) ? Math.min(100, Math.max(0, Number(config.wifiLowPercent))) : 30,
     defrostSensor: bool(config.defrostSensor, false),
     faultSensor: bool(config.faultSensor, false),
