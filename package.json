@@ -47,9 +47,9 @@
     "new zealand"
   ],
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "@types/node": "^22.19.1",
-    "eslint": "^9.39.1",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
     "homebridge": "^2.6.0",
     "rimraf": "^6.1.3",
     "typescript": "^5.9.3",
