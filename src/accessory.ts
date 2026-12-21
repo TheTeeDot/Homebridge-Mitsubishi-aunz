@@ -8,6 +8,7 @@ import {
 import * as cmd from './melview/commands.js';
 import { Mode } from './melview/types.js';
 import { MelviewUnit } from './melview/unit.js';
+import { homeKitName, isZoneId } from './melview/validate.js';
 import type { MelviewPlatform } from './platform.js';
 
 type HvacMode = Mode.HEAT | Mode.COOL | Mode.AUTO;
@@ -136,10 +137,10 @@ export class MelviewAccessory {
       on => this.unit.send(cmd.vaneHorizontal(on ? VANE_H_SWING : VANE_H_MIDDLE)));
 
     const hidden = new Set((caps.zones ?? []).filter(z => z.display === 0).map(z => String(z.zoneid)));
-    const zones = settings.zones ? (this.unit.state?.zones ?? []).filter(z => !hidden.has(String(z.zoneid))) : [];
+    const zones = settings.zones ? (this.unit.state?.zones ?? []).filter(z => isZoneId(z.zoneid) && !hidden.has(String(z.zoneid))) : [];
     for (const z of zones) {
       const id = String(z.zoneid);
-      this.optionalSwitch(`zone-${id}`, `${z.name} zone`, true,
+      this.optionalSwitch(`zone-${id}`, `${homeKitName(z.name, `Zone ${id}`)} zone`, true,
         () => this.unit.state?.zones?.find(x => String(x.zoneid) === id)?.status === 1,
         on => this.unit.send(cmd.zone(id, on)));
     }

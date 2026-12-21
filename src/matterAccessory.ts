@@ -12,6 +12,7 @@ import * as cmd from './melview/commands.js';
 import { EnergyLedger, localDate } from './melview/energy.js';
 import { Mode } from './melview/types.js';
 import { MelviewUnit } from './melview/unit.js';
+import { homeKitName, isZoneId } from './melview/validate.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 
 /** Matter Thermostat SystemMode values. */
@@ -48,6 +49,7 @@ export class MelviewMatterAccessory {
   private lastManualFan?: number;
   private readonly onUpdate = () => void this.pushState();
   private reachable = true;
+  private disposed = false;
 
   constructor(
     private readonly api: API,
@@ -192,7 +194,7 @@ export class MelviewMatterAccessory {
       const id = String(zone.zoneid);
       parts.push({
         id: `zone-${id}`,
-        displayName: `${zone.name} zone`,
+        displayName: `${homeKitName(zone.name, `Zone ${id}`)} zone`,
         deviceType: m.deviceTypes.OnOffOutlet,
         clusters: { onOff: { onOff: zone.status === 1 } },
         handlers: {
@@ -211,7 +213,7 @@ export class MelviewMatterAccessory {
       return [];
     }
     const hidden = new Set((this.unit.caps.zones ?? []).filter(z => z.display === 0).map(z => String(z.zoneid)));
-    return (this.unit.state?.zones ?? []).filter(z => !hidden.has(String(z.zoneid)));
+    return (this.unit.state?.zones ?? []).filter(z => isZoneId(z.zoneid) && !hidden.has(String(z.zoneid)));
   }
 
   private faulted(): boolean {
@@ -446,7 +448,9 @@ export class MelviewMatterAccessory {
     } catch (e) {
       this.log.debug(`${this.unit.name}: energy report unavailable: ${e instanceof Error ? e.message : String(e)}`);
     }
-    this.energyTimer = setTimeout(() => void this.pollEnergy(), ENERGY_POLL_MS);
+    if (!this.disposed) {
+      this.energyTimer = setTimeout(() => void this.pollEnergy(), ENERGY_POLL_MS);
+    }
   }
 
   private async pushEnergy(): Promise<void> {
@@ -463,6 +467,7 @@ export class MelviewMatterAccessory {
   }
 
   dispose(): void {
+    this.disposed = true;
     clearTimeout(this.energyTimer);
     this.energyTimer = undefined;
     this.unit.off('update', this.onUpdate);

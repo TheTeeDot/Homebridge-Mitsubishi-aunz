@@ -196,3 +196,10 @@ test('a COMM fault shows No Response immediately', async () => {
   await [...platform['handlers'].values()][0].unit.poll(true);
   await assert.rejects(accessory.getService(S().HeaterCooler).getCharacteristic(C().CurrentTemperature).handleGetRequest());
 });
+
+test('zone ids that could inject commands are ignored', async () => {
+  fake.state.zones = [{ zoneid: '1,PW0', name: 'Evil', status: 1 }, { zoneid: 2, name: 'Bed', status: 0 }];
+  const { accessory } = await launch();
+  const zones = accessory.services.filter(s => s.subtype?.startsWith('zone-')).map(s => s.subtype);
+  assert.deepEqual(zones, ['zone-2']);
+});

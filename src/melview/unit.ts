@@ -35,6 +35,7 @@ export class MelviewUnit extends EventEmitter {
   private chain: Promise<void> = Promise.resolve();
   private lastCommandAt = 0;
   private failures = 0;
+  private disposed = false;
 
   constructor(
     private readonly client: MelviewClient,
@@ -56,6 +57,9 @@ export class MelviewUnit extends EventEmitter {
 
   /** Fetch the unit's state. Never throws; failures mark the unit offline. */
   async poll(force = false): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
     if (!force && this.now() - this.lastCommandAt < POLL_QUIET_MS) {
       return;
     }
@@ -94,6 +98,9 @@ export class MelviewUnit extends EventEmitter {
    * together as one request; the promise settles when Melview has answered.
    */
   send(...commands: Command[]): Promise<void> {
+    if (this.disposed) {
+      return Promise.reject(new Error('Shutting down'));
+    }
     this.pending.push(...commands);
     this.lastCommandAt = this.now();
     const done = new Promise<void>((resolve, reject) => this.waiters.push({ resolve, reject }));
@@ -175,6 +182,7 @@ export class MelviewUnit extends EventEmitter {
 
   /** Cancel queued work on shutdown. */
   dispose(): void {
+    this.disposed = true;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = undefined;

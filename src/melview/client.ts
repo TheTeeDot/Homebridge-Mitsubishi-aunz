@@ -1,3 +1,4 @@
+import { isLocalKey, isPrivateIPv4 } from './validate.js';
 import { MelviewAccount, MelviewBuilding, MelviewCapabilities, MelviewEnergyBucket, MelviewState } from './types.js';
 
 const BASE_URL = 'https://api.melview.net/api/';
@@ -8,6 +9,8 @@ const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15';
 
 const API_TIMEOUT_MS = 15_000;
+/** Largest reply accepted from Melview. Real replies are a few KB. */
+const MAX_REPLY_BYTES = 1024 * 1024;
 const LOCAL_TIMEOUT_MS = 5_000;
 /** Log in again this long before the cookie's stated expiry. */
 const EXPIRY_MARGIN_MS = 5 * 60_000;
@@ -175,7 +178,15 @@ export class MelviewClient {
   }
 
   private async parseJson<T>(response: Response, context: string): Promise<T> {
+    const declared = Number(response.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_REPLY_BYTES) {
+      await response.body?.cancel();
+      throw new MelviewError(`Melview sent an oversized ${context} reply`);
+    }
     const text = await response.text();
+    if (text.length > MAX_REPLY_BYTES) {
+      throw new MelviewError(`Melview sent an oversized ${context} reply`);
+    }
     try {
       return JSON.parse(text) as T;
     } catch {
@@ -269,6 +280,10 @@ export class MelviewClient {
    * command from Melview at its next check-in either way.
    */
   async sendLocal(ip: string, key: string): Promise<boolean> {
+    if (!isPrivateIPv4(ip) || !isLocalKey(key)) {
+      this.log.debug('Skipping local command: Melview sent an unexpected adapter address or key');
+      return true; // not a reachability problem, so don't go looking for a new address
+    }
     try {
       const response = await this.fetchFn(`http://${ip}/smart`, {
         method: 'POST',

@@ -7,6 +7,7 @@ import { PluginConfig, readConfig } from './config.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
 import { MelviewUnit } from './melview/unit.js';
+import { homeKitName, isSafeId } from './melview/validate.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 
 const DISCOVERY_RETRY_MIN_MS = 30_000;
@@ -84,16 +85,21 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       const seenMatter = new Set<string>();
       for (const building of buildings) {
         for (const room of building.units ?? []) {
+          if (!isSafeId(room.unitid)) {
+            this.log.warn('Skipping a unit with an unexpected id from Melview');
+            continue;
+          }
           if (this.settings.excludeUnits.includes(String(room.unitid))) {
             this.log.info(`Skipping excluded unit ${room.room} (${room.unitid})`);
             continue;
           }
           const uuid = this.api.hap.uuid.generate(`melview:${room.unitid}`);
+          const name = homeKitName(room.room);
           if (this.matterMode) {
-            seenMatter.add(await this.setUpMatterUnit(uuid, String(room.unitid), room.room));
+            seenMatter.add(await this.setUpMatterUnit(uuid, String(room.unitid), name));
           } else {
             seen.add(uuid);
-            await this.setUpUnit(uuid, String(room.unitid), room.room);
+            await this.setUpUnit(uuid, String(room.unitid), name);
           }
         }
       }
