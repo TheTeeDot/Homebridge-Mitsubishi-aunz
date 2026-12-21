@@ -52,6 +52,7 @@ export interface MelviewCapabilities {
   hasairauto?: number;
   hasswing?: number;
   hasoutdoortemp?: number;
+  hasenergy?: number;
   max?: Record<string, MelviewRange>;
 }
 

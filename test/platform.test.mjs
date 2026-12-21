@@ -54,6 +54,11 @@ test('discovers the unit and builds the Heater Cooler from capabilities', async 
   assert.equal(accessory.getService(S().AccessoryInformation).getCharacteristic(C().Model).value, 'MSZ-AP50');
 });
 
+test('logs what each unit supports, including energy monitoring', async () => {
+  const { log } = await launch();
+  assert.ok(log.lines.some(l => /Lounge \(123\): model MSZ-AP50.*fan speeds 3.*energy monitoring no/.test(l)), log.lines.join('\n'));
+});
+
 test('turning off in HomeKit sends exactly PW0 and nothing else', async () => {
   const { accessory } = await launch();
   const hc = accessory.getService(S().HeaterCooler);

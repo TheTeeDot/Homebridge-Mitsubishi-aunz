@@ -103,6 +103,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       unit.caps = accessory.context.caps;
     }
     await unit.poll(true);
+    this.logCapabilities(unit);
 
     if (!accessory) {
       this.log.info(`Adding ${room} (${unitId})`);
@@ -119,6 +120,17 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       this.handlers.set(uuid, new MelviewAccessory(this, accessory, unit));
       this.api.updatePlatformAccessories([accessory]);
     }
+  }
+
+  /** One line per unit so users can see what Melview says their unit supports. */
+  private logCapabilities(unit: MelviewUnit): void {
+    const c = unit.caps;
+    const yes = (v: number | undefined) => (v === 1 ? 'yes' : 'no');
+    this.log.info(`${unit.name} (${unit.id}): model ${c.modelname || c.unittype || 'unknown'}, adapter ${c.adaptortype || 'unknown'}, ` +
+      `fan speeds ${c.fanstage ?? '?'}, auto fan ${yes(c.hasautofan)}, auto mode ${c.hasautomode === 0 ? 'no' : 'yes'}, ` +
+      `dry ${c.hasdrymode === 0 ? 'no' : 'yes'}, cool only ${yes(c.hascoolonly)}, half degrees ${yes(c.halfdeg)}, ` +
+      `swing ${yes(c.hasswing)}, horizontal vane ${yes(c.hasairdirh)}, outdoor temp ${yes(c.hasoutdoortemp)}, ` +
+      `energy monitoring ${yes(c.hasenergy)}, zones ${unit.state?.zones?.length ?? 0}`);
   }
 
   private schedulePoll(): void {
