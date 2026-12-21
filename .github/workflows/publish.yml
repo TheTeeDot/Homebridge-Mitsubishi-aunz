@@ -25,18 +25,21 @@ jobs:
       contents: write # create the GitHub release
       id-token: write # npm trusted publishing and provenance
     steps:
-      - uses: actions/checkout@v7
+      # Pinned to commits: this job can publish to npm. Dependabot keeps the pins current.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
       # Trusted publishing (OIDC, no token) needs npm 11.5.1 or newer.
-      - run: npm install -g npm@latest
+      - run: npm install -g npm@11
       - name: Check CHANGELOG.md has notes for this version
         run: node scripts/changelog-notes.mjs > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
-      - run: npm ci
+      # No dependency install scripts in the job that holds publish rights.
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm test
       - name: Skip if this version is already on npm
