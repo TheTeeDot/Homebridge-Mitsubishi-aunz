@@ -67,6 +67,7 @@
       },
       "outdoorTemperature": {
         "title": "Outdoor temperature sensor",
+        "description": "Turn on the outdoor temperature display for the unit in the Wi-Fi Control app too, or Melview won't send the reading.",
         "type": "boolean",
         "default": false
       },

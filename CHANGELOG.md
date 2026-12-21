@@ -3,6 +3,7 @@
 ## 0.2.3 (2026-12-22)
 
 - The outdoor temperature sensor is only added once Melview sends a real outdoor reading. Units that never report one no longer get a sensor stuck at 0°, and the log says so at startup.
+- README: Melview only sends the outdoor temperature once its display is turned on for the unit in the Wi-Fi Control app.
 
 ## 0.2.2 (2026-12-22)
 

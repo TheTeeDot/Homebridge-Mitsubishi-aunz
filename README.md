@@ -46,7 +46,7 @@ Use the Homebridge UI, or add this to `config.json`:
 | `vanePositions` | `false` | On units with adjustable vanes (`hasairdir`): a separate accessory with switches for Vane Auto, Vane 1 (top) to Vane 5 (bottom) and Vane Swing. They act like radio buttons and follow the remote. HomeKit mode only. |
 | `dryModeSwitch` / `fanModeSwitch` | `false` | Switches that put the unit in Dry or Fan-only mode. Turning the switch off turns the unit off. |
 | `autoFanSwitch` | `false` | Switch for automatic fan speed on units with `hasautofan`. |
-| `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. |
+| `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. Melview only sends the reading once the outdoor temperature display is turned on for the unit in the Wi-Fi Control app. The sensor appears when the first reading arrives. |
 | `defrostSensor` | `false` | Contact sensor, Open during defrost or pre-heat. |
 | `faultSensor` | `false` | Contact sensor, Open while the unit reports a fault or can't be reached. |
 | `wifiSignal` | `false` | Shows the adapter's Wi-Fi signal as a battery level, as a percentage of full signal (Melview reports bars: 1 bar is 25%, 4 bars 100%), refreshed every 10 minutes. HomeKit mode only. |
