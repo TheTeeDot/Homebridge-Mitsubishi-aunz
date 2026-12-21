@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (2026-12-22)
+
+- New `outdoorAccessory` setting: the outdoor temperature can be its own accessory (`<Unit> Outdoor`), so it can go in a different room, such as Outdoors, from the air conditioner. Off by default. Turning it on moves the sensor out of the air conditioner; turning it off moves it back.
+
 ## 0.2.3 (2026-12-22)
 
 - The outdoor temperature sensor is only added once Melview sends a real outdoor reading. Units that never report one no longer get a sensor stuck at 0°, and the log says so at startup.

@@ -128,6 +128,13 @@
         "type": "boolean",
         "default": false
       },
+      "outdoorAccessory": {
+        "title": "Outdoor temperature as its own accessory",
+        "description": "Publishes the outdoor temperature as a separate accessory, so you can put it in a different room (such as Outdoors) from the air conditioner. Needs the outdoor temperature sensor turned on.",
+        "type": "boolean",
+        "default": false,
+        "condition": { "functionBody": "return model.outdoorTemperature === true;" }
+      },
       "wifiSignal": {
         "title": "Wi-Fi signal as a battery level",
         "description": "Shows each adapter's Wi-Fi signal strength as a battery percentage (HomeKit has no signal reading), with a low-battery alert when the signal is weak. HomeKit mode only.",
@@ -166,6 +173,7 @@
         "fanModeSwitch",
         "autoFanSwitch",
         "outdoorTemperature",
+        "outdoorAccessory",
         "zones",
         "defrostSensor",
         "faultSensor",

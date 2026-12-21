@@ -4,6 +4,8 @@ import {
 
 import { MelviewAccessory } from './accessory.js';
 import { PluginConfig, readConfig } from './config.js';
+import { parseTemperature } from './melview/capabilities.js';
+import { OutdoorAccessory } from './outdoorAccessory.js';
 import { VaneAccessory } from './vaneAccessory.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
@@ -32,6 +34,9 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   private matterMode = false;
   private readonly vanes = new Map<string, VaneAccessory>();
   private readonly vaneUuids = new Set<string>();
+  private readonly outdoors = new Map<string, OutdoorAccessory>();
+  private readonly outdoorUuids = new Set<string>();
+  private readonly outdoorWaiters = new Map<string, { unit: MelviewUnit; listener: () => void }>();
   private client?: MelviewClient;
   private pollTimer?: NodeJS.Timeout;
   private retryTimer?: NodeJS.Timeout;
@@ -127,7 +132,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
         }
       }
       // Only prune once Melview has given us a full list.
-      const stale = [...this.cached.values()].filter(a => !seen.has(a.UUID) && !this.vaneUuids.has(a.UUID));
+      const stale = [...this.cached.values()]
+        .filter(a => !seen.has(a.UUID) && !this.vaneUuids.has(a.UUID) && !this.outdoorUuids.has(a.UUID));
       if (stale.length > 0) {
         stale.forEach(a => {
           this.log.info(`Removing ${a.displayName}: ` +
@@ -136,6 +142,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
           this.handlers.delete(a.UUID);
           this.vanes.get(a.UUID)?.dispose();
           this.vanes.delete(a.UUID);
+          this.outdoors.get(a.UUID)?.dispose();
+          this.outdoors.delete(a.UUID);
           this.cached.delete(a.UUID);
         });
         this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
@@ -196,6 +204,51 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       this.api.updatePlatformAccessories([accessory]);
     }
     this.setUpVanes(unit);
+    this.setUpOutdoor(unit);
+  }
+
+  /** Outdoor temperature as its own accessory, so it can go in a different room. */
+  private setUpOutdoor(unit: MelviewUnit): void {
+    const uuid = this.api.hap.uuid.generate(`melview-outdoor:${unit.id}`);
+    const wanted = this.settings.outdoorTemperature && this.settings.outdoorAccessory && unit.caps.hasoutdoortemp === 1;
+    if (!wanted) {
+      return; // a cached outdoor accessory is pruned as stale after discovery
+    }
+    this.outdoorUuids.add(uuid);
+    if (this.outdoors.has(uuid) || this.outdoorWaiters.has(uuid)) {
+      return;
+    }
+    const cached = this.cached.get(uuid);
+    const hasReading = () => parseTemperature(unit.state?.outdoortemp) !== undefined;
+    const publish = () => {
+      const accessory = cached ?? new this.api.platformAccessory(`${unit.name} Outdoor`, uuid, this.api.hap.Categories.SENSOR);
+      accessory.context.unitId = unit.id;
+      this.outdoors.set(uuid, new OutdoorAccessory(this, accessory, unit));
+      if (cached) {
+        this.api.updatePlatformAccessories([accessory]);
+      } else {
+        this.log.info(`Adding ${unit.name} Outdoor as its own accessory`);
+        this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+        this.cached.set(uuid, accessory);
+      }
+    };
+    if (cached || hasReading()) {
+      publish();
+      return;
+    }
+    // Wait for Melview's first outdoor reading rather than show 0°.
+    this.log.info(`${unit.name}: Melview hasn't sent an outdoor temperature yet; ` +
+      'the outdoor accessory will appear once it does');
+    const listener = () => {
+      if (!hasReading() || this.stopped) {
+        return;
+      }
+      unit.off('update', listener);
+      this.outdoorWaiters.delete(uuid);
+      publish();
+    };
+    this.outdoorWaiters.set(uuid, { unit, listener });
+    unit.on('update', listener);
   }
 
   /** Vane position switches live on their own accessory so they show as separate tiles. */
@@ -331,6 +384,9 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     clearTimeout(this.pollTimer);
     clearTimeout(this.retryTimer);
     this.vanes.forEach(v => v.dispose());
+    this.outdoors.forEach(o => o.dispose());
+    this.outdoorWaiters.forEach(({ unit, listener }) => unit.off('update', listener));
+    this.outdoorWaiters.clear();
     this.handlers.forEach(h => h.dispose());
   }
 }

@@ -184,7 +184,8 @@ export class MelviewAccessory {
     // ---- Outdoor temperature ----
     // Added only once Melview sends a real reading, so a unit that never reports one
     // doesn't get a sensor stuck at 0°.
-    if (settings.outdoorTemperature && caps.hasoutdoortemp === 1) {
+    // With outdoorAccessory on, the platform publishes it as its own accessory instead.
+    if (settings.outdoorTemperature && !settings.outdoorAccessory && caps.hasoutdoortemp === 1) {
       if (this.outdoorReading() !== undefined) {
         this.addOutdoorSensor();
       } else {
@@ -490,7 +491,8 @@ export class MelviewAccessory {
       service.updateCharacteristic(C.On, get());
     }
     const { settings } = this.platform;
-    if (!this.outdoor && settings.outdoorTemperature && this.unit.caps.hasoutdoortemp === 1 && this.outdoorReading() !== undefined) {
+    if (!this.outdoor && settings.outdoorTemperature && !settings.outdoorAccessory && this.unit.caps.hasoutdoortemp === 1 &&
+      this.outdoorReading() !== undefined) {
       this.addOutdoorSensor();
       this.platform.log.info(`${this.unit.name}: outdoor temperature received; adding the outdoor sensor`);
       this.platform.api.updatePlatformAccessories([this.accessory]);

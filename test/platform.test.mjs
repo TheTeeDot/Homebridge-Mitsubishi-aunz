@@ -312,3 +312,38 @@ test('no outdoor sensor until Melview sends a reading, then it appears', async (
   assert.ok(sensor, 'added once a reading arrives');
   assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 14);
 });
+
+test('outdoor temperature can be its own accessory, moved out of the AC tile', async () => {
+  const { platform, accessory } = await launch({ outdoorTemperature: true, outdoorAccessory: true });
+  assert.equal(accessory.getServiceById(S().TemperatureSensor, 'outdoor'), undefined, 'not inside the AC');
+  const outdoor = api.registered.find(a => a.UUID === api.hap.uuid.generate('melview-outdoor:123'));
+  assert.ok(outdoor, 'separate accessory registered');
+  assert.equal(outdoor.displayName, 'Lounge Outdoor');
+  assert.equal(outdoor.category, api.hap.Categories.SENSOR);
+  const sensor = outdoor.getService(S().TemperatureSensor);
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 9);
+  fake.state.outdoortemp = '12.5';
+  await platform['pollAll']();
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 12.5);
+});
+
+test('separate outdoor accessory waits for the first reading', async () => {
+  fake.state.outdoortemp = '';
+  const { platform } = await launch({ outdoorTemperature: true, outdoorAccessory: true });
+  const uuid = api.hap.uuid.generate('melview-outdoor:123');
+  assert.equal(api.registered.find(a => a.UUID === uuid), undefined);
+  fake.state.outdoortemp = '7';
+  await platform['pollAll']();
+  const outdoor = api.registered.find(a => a.UUID === uuid);
+  assert.ok(outdoor);
+  assert.equal(outdoor.getService(S().TemperatureSensor).getCharacteristic(C().CurrentTemperature).value, 7);
+});
+
+test('turning the separate outdoor accessory off removes it', async () => {
+  const old = new api.platformAccessory('Lounge Outdoor', api.hap.uuid.generate('melview-outdoor:123'));
+  await launch({ outdoorTemperature: true }, [old]);
+  for (let i = 0; i < 50 && api.unregistered.length === 0; i++) {
+    await sleep(10);
+  }
+  assert.deepEqual(api.unregistered.map(a => a.displayName), ['Lounge Outdoor']);
+});
