@@ -245,7 +245,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       await accessory.register(cached?.context as Record<string, unknown> | undefined);
     } catch (e) {
       accessory.dispose();
-      throw new Error(`could not publish ${room} over Matter (${e instanceof Error ? e.message : String(e)})`);
+      throw new Error(`could not publish ${room} over Matter (${e instanceof Error ? e.message : String(e)})`, { cause: e });
     }
     this.handlers.set(accessory.uuid, accessory);
     this.cachedMatter.set(accessory.uuid, { UUID: accessory.uuid, displayName: room } as MatterAccessory);

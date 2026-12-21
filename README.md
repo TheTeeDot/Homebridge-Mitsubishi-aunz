@@ -1,6 +1,6 @@
-# homebridge-mitsubishi-aunz
+# homebridge-mitsubishi-melview-aunz
 
-[![Build and test](https://github.com/TheTeeDot/homebridge-mitsubishi-aunz/actions/workflows/build.yml/badge.svg)](https://github.com/TheTeeDot/homebridge-mitsubishi-aunz/actions/workflows/build.yml)
+[![Build and test](https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz/actions/workflows/build.yml/badge.svg)](https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz/actions/workflows/build.yml)
 
 Control Mitsubishi Electric air conditioners and heat pumps from Apple HomeKit through the **Australia / New Zealand Melview cloud** (the Mitsubishi Electric *Wi-Fi Control* app, `api.melview.net`).
 
@@ -86,7 +86,7 @@ Set `"matter": true` to publish each unit as a **Matter air conditioner** instea
 Search for **Mitsubishi Electric AU/NZ (Melview)** in the Homebridge UI's Plugins tab, or run:
 
 ```sh
-npm install homebridge-mitsubishi-aunz
+npm install homebridge-mitsubishi-melview-aunz
 ```
 
 Then add your Wi-Fi Control login in the plugin settings and restart Homebridge.

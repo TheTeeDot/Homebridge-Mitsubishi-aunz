@@ -2,7 +2,7 @@
 
 ## 0.1.0 (2026-12-22)
 
-First version, written for Homebridge 2.
+First version, written for Homebridge 2. Published on npm as `homebridge-mitsubishi-melview-aunz`.
 
 - Heater Cooler tile with Heat / Cool / Auto, target temperature, fan speed per the unit's `fanstage`, vertical swing (`AV`) and a fault badge.
 - Optional switches for Dry, Fan only, Auto fan, horizontal swing (`AH`) and ducted zones, plus an outdoor temperature sensor.
