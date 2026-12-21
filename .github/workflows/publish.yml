@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance
 
 concurrency:
   group: npm-publish
@@ -17,6 +16,11 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Must match the environment set on npm's trusted publisher for this package.
+    environment: Github Publish
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,6 +44,9 @@ jobs:
       - if: steps.check.outputs.skip != 'true'
         # Uses npm trusted publishing when it is set up for this repo and workflow;
         # otherwise falls back to the NPM_TOKEN secret, if there is one.
-        run: npm publish --provenance --access public
+        run: |
+          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then echo "::warning::No GitHub OIDC token available"; fi
+          npm --version
+          npm publish --provenance --access public --loglevel verbose
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
