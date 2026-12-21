@@ -4,11 +4,27 @@ import { parseTemperature } from './melview/capabilities.js';
 import { MelviewUnit } from './melview/unit.js';
 import type { MelviewPlatform } from './platform.js';
 
+export type TemperatureKind = 'outdoor' | 'room';
+
+const KINDS: Record<TemperatureKind, { label: string; model: string; field: 'outdoortemp' | 'roomtemp' }> = {
+  outdoor: { label: 'Outdoor', model: 'Outdoor temperature', field: 'outdoortemp' },
+  room: { label: 'Temperature', model: 'Room temperature', field: 'roomtemp' },
+};
+
+export function temperatureAccessoryName(unitName: string, kind: TemperatureKind): string {
+  return `${unitName} ${KINDS[kind].label}`;
+}
+
+export function temperatureField(kind: TemperatureKind): 'outdoortemp' | 'roomtemp' {
+  return KINDS[kind].field;
+}
+
 /**
- * The unit's outdoor temperature as its own accessory, so it can sit in a
- * different room (such as Outdoors) from the air conditioner.
+ * One of the unit's temperature readings as its own accessory, so it can sit
+ * in a different room from the air conditioner: the outdoor reading (for an
+ * Outdoors room) or the room reading the unit measures.
  */
-export class OutdoorAccessory {
+export class TemperatureAccessory {
   private readonly sensor: Service;
   private lastReading?: number;
   private readonly onUpdate = () => this.pushState();
@@ -17,14 +33,15 @@ export class OutdoorAccessory {
     private readonly platform: MelviewPlatform,
     private readonly accessory: PlatformAccessory,
     private readonly unit: MelviewUnit,
+    private readonly kind: TemperatureKind,
   ) {
     const { Service: S, Characteristic: C } = platform;
     accessory.getService(S.AccessoryInformation)!
       .setCharacteristic(C.Manufacturer, 'Mitsubishi Electric')
-      .setCharacteristic(C.Model, 'Outdoor temperature')
-      .setCharacteristic(C.SerialNumber, `${unit.id}-outdoor`);
+      .setCharacteristic(C.Model, KINDS[kind].model)
+      .setCharacteristic(C.SerialNumber, `${unit.id}-${kind}`);
 
-    const name = `${unit.name} Outdoor`;
+    const name = temperatureAccessoryName(unit.name, kind);
     let sensor = accessory.getService(S.TemperatureSensor);
     if (!sensor) {
       sensor = accessory.addService(new S.TemperatureSensor(name));
@@ -41,7 +58,7 @@ export class OutdoorAccessory {
   }
 
   private reading(): number | undefined {
-    return parseTemperature(this.unit.state?.outdoortemp);
+    return parseTemperature(this.unit.state?.[KINDS[this.kind].field]);
   }
 
   private pushState(): void {

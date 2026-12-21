@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-12-22)
+
+- New `roomTemperatureAccessory` setting: the temperature the unit measures can also be its own temperature sensor (`<Unit> Temperature`), so you can put it in any room and use it in automations. Off by default.
+
 ## 0.3.0 (2026-12-22)
 
 - New `outdoorAccessory` setting: the outdoor temperature can be its own accessory (`<Unit> Outdoor`), so it can go in a different room, such as Outdoors, from the air conditioner. Off by default. Turning it on moves the sensor out of the air conditioner; turning it off moves it back.

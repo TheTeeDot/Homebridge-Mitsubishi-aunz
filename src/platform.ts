@@ -5,7 +5,7 @@ import {
 import { MelviewAccessory } from './accessory.js';
 import { PluginConfig, readConfig } from './config.js';
 import { parseTemperature } from './melview/capabilities.js';
-import { OutdoorAccessory } from './outdoorAccessory.js';
+import { TemperatureAccessory, TemperatureKind, temperatureAccessoryName, temperatureField } from './temperatureAccessory.js';
 import { VaneAccessory } from './vaneAccessory.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
@@ -34,7 +34,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   private matterMode = false;
   private readonly vanes = new Map<string, VaneAccessory>();
   private readonly vaneUuids = new Set<string>();
-  private readonly outdoors = new Map<string, OutdoorAccessory>();
+  private readonly outdoors = new Map<string, TemperatureAccessory>();
   private readonly outdoorUuids = new Set<string>();
   private readonly outdoorWaiters = new Map<string, { unit: MelviewUnit; listener: () => void }>();
   private client?: MelviewClient;
@@ -204,30 +204,32 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       this.api.updatePlatformAccessories([accessory]);
     }
     this.setUpVanes(unit);
-    this.setUpOutdoor(unit);
+    this.setUpTemperature(unit, 'outdoor',
+      this.settings.outdoorTemperature && this.settings.outdoorAccessory && unit.caps.hasoutdoortemp === 1);
+    this.setUpTemperature(unit, 'room', this.settings.roomTemperatureAccessory);
   }
 
-  /** Outdoor temperature as its own accessory, so it can go in a different room. */
-  private setUpOutdoor(unit: MelviewUnit): void {
-    const uuid = this.api.hap.uuid.generate(`melview-outdoor:${unit.id}`);
-    const wanted = this.settings.outdoorTemperature && this.settings.outdoorAccessory && unit.caps.hasoutdoortemp === 1;
+  /** Outdoor or room temperature as its own accessory, so it can go in a different room. */
+  private setUpTemperature(unit: MelviewUnit, kind: TemperatureKind, wanted: boolean): void {
+    const uuid = this.api.hap.uuid.generate(`melview-${kind}:${unit.id}`);
     if (!wanted) {
-      return; // a cached outdoor accessory is pruned as stale after discovery
+      return; // a cached accessory is pruned as stale after discovery
     }
     this.outdoorUuids.add(uuid);
     if (this.outdoors.has(uuid) || this.outdoorWaiters.has(uuid)) {
       return;
     }
     const cached = this.cached.get(uuid);
-    const hasReading = () => parseTemperature(unit.state?.outdoortemp) !== undefined;
+    const name = temperatureAccessoryName(unit.name, kind);
+    const hasReading = () => parseTemperature(unit.state?.[temperatureField(kind)]) !== undefined;
     const publish = () => {
-      const accessory = cached ?? new this.api.platformAccessory(`${unit.name} Outdoor`, uuid, this.api.hap.Categories.SENSOR);
+      const accessory = cached ?? new this.api.platformAccessory(name, uuid, this.api.hap.Categories.SENSOR);
       accessory.context.unitId = unit.id;
-      this.outdoors.set(uuid, new OutdoorAccessory(this, accessory, unit));
+      this.outdoors.set(uuid, new TemperatureAccessory(this, accessory, unit, kind));
       if (cached) {
         this.api.updatePlatformAccessories([accessory]);
       } else {
-        this.log.info(`Adding ${unit.name} Outdoor as its own accessory`);
+        this.log.info(`Adding ${name} as its own accessory`);
         this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
         this.cached.set(uuid, accessory);
       }
@@ -236,9 +238,9 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       publish();
       return;
     }
-    // Wait for Melview's first outdoor reading rather than show 0°.
-    this.log.info(`${unit.name}: Melview hasn't sent an outdoor temperature yet; ` +
-      'the outdoor accessory will appear once it does');
+    // Wait for Melview's first reading rather than show 0°.
+    this.log.info(`${unit.name}: Melview hasn't sent ${kind === 'outdoor' ? 'an outdoor' : 'a room'} temperature yet; ` +
+      `${name} will appear once it does`);
     const listener = () => {
       if (!hasReading() || this.stopped) {
         return;

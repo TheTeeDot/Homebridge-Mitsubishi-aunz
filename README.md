@@ -48,6 +48,7 @@ Use the Homebridge UI, or add this to `config.json`:
 | `autoFanSwitch` | `false` | Switch for automatic fan speed on units with `hasautofan`. |
 | `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. Melview only sends the reading once the outdoor temperature display is turned on for the unit in the Wi-Fi Control app. The sensor appears when the first reading arrives. |
 | `outdoorAccessory` | `false` | Publish the outdoor temperature as its own accessory (`<Unit> Outdoor`) instead of inside the air conditioner, so it can go in a different room such as Outdoors. Needs `outdoorTemperature`. HomeKit mode only. |
+| `roomTemperatureAccessory` | `false` | Publish the temperature the unit measures as its own temperature sensor (`<Unit> Temperature`), so it can go in any room and drive automations. The air conditioner still shows it too. HomeKit mode only. |
 | `defrostSensor` | `false` | Contact sensor, Open during defrost or pre-heat. |
 | `faultSensor` | `false` | Contact sensor, Open while the unit reports a fault or can't be reached. |
 | `wifiSignal` | `false` | Shows the adapter's Wi-Fi signal as a battery level, as a percentage of full signal (Melview reports bars: 1 bar is 25%, 4 bars 100%), refreshed every 10 minutes. HomeKit mode only. |

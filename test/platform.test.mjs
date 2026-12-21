@@ -347,3 +347,21 @@ test('turning the separate outdoor accessory off removes it', async () => {
   }
   assert.deepEqual(api.unregistered.map(a => a.displayName), ['Lounge Outdoor']);
 });
+
+test('room temperature can be its own accessory, alongside the AC', async () => {
+  const { platform, accessory } = await launch({ roomTemperatureAccessory: true });
+  const room = api.registered.find(a => a.UUID === api.hap.uuid.generate('melview-room:123'));
+  assert.ok(room, 'separate accessory registered');
+  assert.equal(room.displayName, 'Lounge Temperature');
+  const sensor = room.getService(S().TemperatureSensor);
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, Number(fake.state.roomtemp));
+  assert.ok(accessory.getService(S().HeaterCooler), 'the AC tile is unchanged');
+  fake.state.roomtemp = '23.5';
+  await platform['pollAll']();
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 23.5);
+});
+
+test('no room temperature accessory unless switched on', async () => {
+  await launch();
+  assert.equal(api.registered.find(a => a.UUID === api.hap.uuid.generate('melview-room:123')), undefined);
+});

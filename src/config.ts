@@ -18,6 +18,7 @@ export interface PluginConfig {
   matter: boolean;
   wifiSignal: boolean;
   outdoorAccessory: boolean;
+  roomTemperatureAccessory: boolean;
   wifiLowPercent: number;
   defrostSensor: boolean;
   faultSensor: boolean;
@@ -51,6 +52,7 @@ export function readConfig(config: PlatformConfig): PluginConfig {
     matter: bool(config.matter, false),
     wifiSignal: bool(config.wifiSignal, false),
     outdoorAccessory: bool(config.outdoorAccessory, false),
+    roomTemperatureAccessory: bool(config.roomTemperatureAccessory, false),
     wifiLowPercent: Number.isFinite(Number(config.wifiLowPercent)) ? Math.min(100, Math.max(0, Number(config.wifiLowPercent))) : 30,
     defrostSensor: bool(config.defrostSensor, false),
     faultSensor: bool(config.faultSensor, false),
