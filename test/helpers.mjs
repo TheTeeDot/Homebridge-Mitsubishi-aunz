@@ -55,6 +55,8 @@ export class FakeMelview {
       return new Response('', { status: 503 });
     }
     switch (endpoint) {
+      case 'energyreport.aspx':
+        return this.json({ energy: this.energy ?? [], timezone: 'New Zealand Standard Time', offset: 720 });
       case 'rooms.aspx':
         return this.json([{ buildingid: '1', building: 'Home', units: [{ unitid: '123', room: 'Lounge' }] }]);
       case 'unitcapabilities.aspx':

@@ -7,31 +7,105 @@
   "schema": {
     "type": "object",
     "properties": {
-      "name": { "title": "Name", "type": "string", "default": "Mitsubishi AU/NZ" },
-      "user": { "title": "Email", "type": "string", "format": "email", "required": true },
-      "password": { "title": "Password", "type": "string", "required": true, "x-schema-form": { "type": "password" } },
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Mitsubishi AU/NZ"
+      },
+      "user": {
+        "title": "Email",
+        "type": "string",
+        "format": "email",
+        "required": true
+      },
+      "password": {
+        "title": "Password",
+        "type": "string",
+        "required": true,
+        "x-schema-form": {
+          "type": "password"
+        }
+      },
       "pollInterval": {
         "title": "Status refresh (seconds)",
         "description": "How often to check each unit for changes made outside HomeKit. Lower values send more requests to Melview.",
-        "type": "integer", "default": 30, "minimum": 10, "maximum": 600
+        "type": "integer",
+        "default": 30,
+        "minimum": 10,
+        "maximum": 600
       },
       "localControl": {
         "title": "Also send commands over the local network",
         "description": "Pushes each command straight to the Wi-Fi adapter on your LAN for a faster response. Commands still go through the cloud.",
-        "type": "boolean", "default": true
+        "type": "boolean",
+        "default": true
       },
-      "swing": { "title": "Vertical swing (Oscillate)", "type": "boolean", "default": true },
-      "horizontalSwing": { "title": "Horizontal swing switch", "type": "boolean", "default": false },
-      "dryModeSwitch": { "title": "Dry mode switch", "type": "boolean", "default": false },
-      "fanModeSwitch": { "title": "Fan-only mode switch", "type": "boolean", "default": false },
-      "autoFanSwitch": { "title": "Auto fan speed switch", "type": "boolean", "default": false },
-      "outdoorTemperature": { "title": "Outdoor temperature sensor", "type": "boolean", "default": false },
-      "zones": { "title": "Zone switches (ducted units)", "type": "boolean", "default": true },
+      "swing": {
+        "title": "Vertical swing (Oscillate)",
+        "type": "boolean",
+        "default": true
+      },
+      "horizontalSwing": {
+        "title": "Horizontal swing switch",
+        "type": "boolean",
+        "default": false
+      },
+      "dryModeSwitch": {
+        "title": "Dry mode switch",
+        "type": "boolean",
+        "default": false
+      },
+      "fanModeSwitch": {
+        "title": "Fan-only mode switch",
+        "type": "boolean",
+        "default": false
+      },
+      "autoFanSwitch": {
+        "title": "Auto fan speed switch",
+        "type": "boolean",
+        "default": false
+      },
+      "outdoorTemperature": {
+        "title": "Outdoor temperature sensor",
+        "type": "boolean",
+        "default": false
+      },
+      "zones": {
+        "title": "Zone switches (ducted units)",
+        "type": "boolean",
+        "default": true
+      },
       "excludeUnits": {
         "title": "Units to leave out",
         "description": "Melview unit IDs (shown in the Homebridge log at startup).",
         "type": "array",
-        "items": { "type": "string" }
+        "items": {
+          "type": "string"
+        }
+      },
+      "matter": {
+        "title": "Publish units over Matter (needed for energy in Apple Home)",
+        "description": "Publishes each unit as a Matter air conditioner instead of a HomeKit tile. Needs Matter turned on for this bridge in Homebridge 2.3 or later. Switching this on or off means adding the units to Apple Home again, and their automations have to be set up again.",
+        "type": "boolean",
+        "default": false
+      },
+      "energy": {
+        "title": "Energy reporting (Matter)",
+        "description": "Sends each unit's energy use to Apple Home's Energy view (iOS 27 or later). Only units with Mitsubishi energy monitoring report it. Figures are Mitsubishi's hourly estimates.",
+        "type": "boolean",
+        "default": true,
+        "condition": {
+          "functionBody": "return model.matter === true;"
+        }
+      },
+      "matterAutoMode": {
+        "title": "Offer Auto mode over Matter",
+        "description": "Off by default: Apple Home has been reported to send Cool when Auto is chosen on a Matter air conditioner.",
+        "type": "boolean",
+        "default": false,
+        "condition": {
+          "functionBody": "return model.matter === true;"
+        }
       }
     }
   },
@@ -42,13 +116,42 @@
       "type": "fieldset",
       "title": "Features",
       "expandable": true,
-      "items": ["swing", "horizontalSwing", "dryModeSwitch", "fanModeSwitch", "autoFanSwitch", "outdoorTemperature", "zones"]
+      "items": [
+        "swing",
+        "horizontalSwing",
+        "dryModeSwitch",
+        "fanModeSwitch",
+        "autoFanSwitch",
+        "outdoorTemperature",
+        "zones"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Matter and energy",
+      "expandable": true,
+      "items": [
+        "matter",
+        "energy",
+        "matterAutoMode"
+      ]
     },
     {
       "type": "fieldset",
       "title": "Advanced",
       "expandable": true,
-      "items": ["name", "pollInterval", "localControl", { "key": "excludeUnits", "type": "array", "items": ["excludeUnits[]"] }]
+      "items": [
+        "name",
+        "pollInterval",
+        "localControl",
+        {
+          "key": "excludeUnits",
+          "type": "array",
+          "items": [
+            "excludeUnits[]"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -81,6 +81,12 @@ export interface MelviewState {
   zones?: MelviewZone[];
 }
 
+/** One hour of the energy report: `date` is the unit's local time ("yyyy-MM-dd HH:mm:ss"), `used` is Wh. */
+export interface MelviewEnergyBucket {
+  date: string;
+  used: number;
+}
+
 /** Melview operating mode codes (the `MD` command and the `setmode` field). */
 export enum Mode {
   HEAT = 1,

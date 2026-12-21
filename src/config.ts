@@ -13,6 +13,9 @@ export interface PluginConfig {
   outdoorTemperature: boolean;
   zones: boolean;
   excludeUnits: string[];
+  matter: boolean;
+  matterAutoMode: boolean;
+  energy: boolean;
 }
 
 const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
@@ -34,5 +37,8 @@ export function readConfig(config: PlatformConfig): PluginConfig {
     excludeUnits: Array.isArray(config.excludeUnits)
       ? config.excludeUnits.filter((u): u is string => typeof u === 'string').map(u => u.trim())
       : [],
+    matter: bool(config.matter, false),
+    matterAutoMode: bool(config.matterAutoMode, false),
+    energy: bool(config.energy, true),
   };
 }

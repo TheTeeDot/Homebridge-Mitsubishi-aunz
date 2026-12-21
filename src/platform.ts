@@ -1,7 +1,10 @@
-import { API, Characteristic, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
+import {
+  API, Characteristic, DynamicPlatformPlugin, Logging, MatterAccessory, PlatformAccessory, PlatformConfig, Service,
+} from 'homebridge';
 
 import { MelviewAccessory } from './accessory.js';
 import { PluginConfig, readConfig } from './config.js';
+import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
 import { MelviewUnit } from './melview/unit.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
@@ -10,12 +13,19 @@ const DISCOVERY_RETRY_MIN_MS = 30_000;
 const DISCOVERY_RETRY_MAX_MS = 15 * 60_000;
 const CAPABILITY_REFRESH_MS = 6 * 60 * 60_000;
 
+interface UnitHandler {
+  readonly unit: MelviewUnit;
+  dispose(): void;
+}
+
 export class MelviewPlatform implements DynamicPlatformPlugin {
   readonly Service: typeof Service;
   readonly Characteristic: typeof Characteristic;
   readonly settings: PluginConfig;
   private readonly cached = new Map<string, PlatformAccessory>();
-  private readonly handlers = new Map<string, MelviewAccessory>();
+  private readonly handlers = new Map<string, UnitHandler>();
+  private readonly cachedMatter = new Map<string, MatterAccessory>();
+  private matterMode = false;
   private client?: MelviewClient;
   private pollTimer?: NodeJS.Timeout;
   private retryTimer?: NodeJS.Timeout;
@@ -46,13 +56,32 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     this.cached.set(accessory.UUID, accessory);
   }
 
+  configureMatterAccessory(accessory: MatterAccessory): void {
+    this.cachedMatter.set(accessory.UUID, accessory);
+  }
+
+  /** Matter mode needs both the setting and a bridge with Matter switched on. */
+  private resolveMatterMode(): boolean {
+    if (!this.settings.matter) {
+      return false;
+    }
+    if (!this.api.matter) {
+      this.log.error('Matter mode is on, but Matter is not enabled for this bridge. ' +
+        'Turn on Matter for the bridge in Homebridge settings. Using HomeKit for now.');
+      return false;
+    }
+    return true;
+  }
+
   private async discover(): Promise<void> {
     if (!this.client || this.stopped) {
       return;
     }
     try {
+      this.matterMode = this.resolveMatterMode();
       const buildings = await this.client.buildings();
       const seen = new Set<string>();
+      const seenMatter = new Set<string>();
       for (const building of buildings) {
         for (const room of building.units ?? []) {
           if (this.settings.excludeUnits.includes(String(room.unitid))) {
@@ -60,8 +89,12 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
             continue;
           }
           const uuid = this.api.hap.uuid.generate(`melview:${room.unitid}`);
-          seen.add(uuid);
-          await this.setUpUnit(uuid, String(room.unitid), room.room);
+          if (this.matterMode) {
+            seenMatter.add(await this.setUpMatterUnit(uuid, String(room.unitid), room.room));
+          } else {
+            seen.add(uuid);
+            await this.setUpUnit(uuid, String(room.unitid), room.room);
+          }
         }
       }
       // Only prune once Melview has given us a full list.
@@ -74,6 +107,14 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
           this.cached.delete(a.UUID);
         });
         this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
+      }
+      const staleMatter = [...this.cachedMatter.values()].filter(a => !seenMatter.has(a.UUID));
+      if (staleMatter.length > 0 && this.api.matter) {
+        staleMatter.forEach(a => {
+          this.log.info(`Removing Matter accessory ${a.displayName}`);
+          this.cachedMatter.delete(a.UUID);
+        });
+        await this.api.matter.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, staleMatter);
       }
       this.retryDelay = DISCOVERY_RETRY_MIN_MS;
       this.lastCapabilityRefresh = Date.now();
@@ -131,6 +172,38 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       `dry ${c.hasdrymode === 0 ? 'no' : 'yes'}, cool only ${yes(c.hascoolonly)}, half degrees ${yes(c.halfdeg)}, ` +
       `swing ${yes(c.hasswing)}, horizontal vane ${yes(c.hasairdirh)}, outdoor temp ${yes(c.hasoutdoortemp)}, ` +
       `energy monitoring ${yes(c.hasenergy)}, zones ${unit.state?.zones?.length ?? 0}`);
+  }
+
+  /** Matter mode: publish the unit as a Matter air conditioner. Returns its Matter UUID. */
+  private async setUpMatterUnit(hapUuid: string, unitId: string, room: string): Promise<string> {
+    const unit = new MelviewUnit(this.client!, unitId, room, this.log, this.settings.localControl);
+    await unit.refreshCapabilities();
+    await unit.poll(true);
+    this.logCapabilities(unit);
+    const accessory = new MelviewMatterAccessory(this.api, this.log, this.client!, unit, {
+      autoMode: this.settings.matterAutoMode,
+      energy: this.settings.energy,
+    });
+    if (this.handlers.has(accessory.uuid)) {
+      unit.dispose();
+      return accessory.uuid;
+    }
+    const cached = this.cachedMatter.get(accessory.uuid);
+    this.log.info(`${cached ? 'Restoring' : 'Adding'} ${room} (${unitId}) as a Matter air conditioner` +
+      (unit.caps.hasenergy === 1 && this.settings.energy ? ' with energy reporting' : ''));
+    await accessory.register(cached?.context as Record<string, unknown> | undefined);
+    this.handlers.set(accessory.uuid, accessory);
+    this.cachedMatter.set(accessory.uuid, { UUID: accessory.uuid, displayName: room } as MatterAccessory);
+    // The HomeKit tile would duplicate the Matter one.
+    const hap = this.cached.get(hapUuid);
+    if (hap) {
+      this.log.info(`${room}: removing the HomeKit tile now that it's published over Matter`);
+      this.handlers.get(hapUuid)?.dispose();
+      this.handlers.delete(hapUuid);
+      this.cached.delete(hapUuid);
+      this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [hap]);
+    }
+    return accessory.uuid;
   }
 
   private schedulePoll(): void {

@@ -1,4 +1,4 @@
-import { MelviewAccount, MelviewBuilding, MelviewCapabilities, MelviewState } from './types.js';
+import { MelviewAccount, MelviewBuilding, MelviewCapabilities, MelviewEnergyBucket, MelviewState } from './types.js';
 
 const BASE_URL = 'https://api.melview.net/api/';
 /** App and API versions sent by the current Wi-Fi Control app. */
@@ -238,6 +238,29 @@ export class MelviewClient {
       throw new MelviewError(`Melview rejected command ${commands}: ${state.error}`);
     }
     return state;
+  }
+
+  /**
+   * Hourly energy use (Wh) from the undocumented report the Wi-Fi Control app
+   * uses. Only units with `hasenergy` return data, and Mitsubishi labels the
+   * figures as estimates. `startDate` is the unit's local date, yyyy-MM-dd.
+   */
+  async energyReport(unitId: string, startDate: string, rows: number): Promise<MelviewEnergyBucket[]> {
+    const reply = await this.post<{ energy?: unknown }>('energyreport.aspx', {
+      unitid: unitId,
+      period: 'D',
+      startdate: startDate,
+      rows,
+      v: 5,
+    });
+    if (!reply || !Array.isArray(reply.energy)) {
+      throw new MelviewError('Melview sent an unexpected energy report');
+    }
+    return reply.energy.flatMap(b => {
+      const date = typeof b?.date === 'string' ? b.date : undefined;
+      const used = Number(b?.used);
+      return date && Number.isFinite(used) && used >= 0 ? [{ date, used }] : [];
+    });
   }
 
   /**
