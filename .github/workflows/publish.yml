@@ -16,8 +16,6 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # Must match the environment set on npm's trusted publisher for this package.
-    environment: Github Publish
     permissions:
       contents: read
       id-token: write # npm trusted publishing and provenance
