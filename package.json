@@ -31,7 +31,6 @@
     "build": "rimraf ./dist && tsc",
     "lint": "eslint . --max-warnings=0",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
-    "watch": "npm run build && npm link && nodemon",
     "prepublishOnly": "npm run lint && npm test",
     "prepare": "npm run build"
   },

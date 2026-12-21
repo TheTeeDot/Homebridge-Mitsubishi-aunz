@@ -81,14 +81,15 @@ Set `"matter": true` to publish each unit as a **Matter air conditioner** instea
 - Sends app version 6.5.2090 and API v3, matching the current Wi-Fi Control app.
 - Every command is logged, for example `Lounge: sending PW0`.
 
-## Installing before it's on npm
+## Installing
+
+Search for **Mitsubishi Electric AU/NZ (Melview)** in the Homebridge UI's Plugins tab, or run:
 
 ```sh
-cd ~/.homebridge   # or your Homebridge storage folder
-npm install github:TheTeeDot/homebridge-mitsubishi-aunz
+npm install homebridge-mitsubishi-aunz
 ```
 
-The repository is private for now, so this needs a GitHub login with access to it. Restart Homebridge afterwards.
+Then add your Wi-Fi Control login in the plugin settings and restart Homebridge.
 
 ## Development
 
