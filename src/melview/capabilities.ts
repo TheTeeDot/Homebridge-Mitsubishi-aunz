@@ -93,8 +93,11 @@ export function temperatureStep(caps: MelviewCapabilities): number {
 
 export function temperatureRange(caps: MelviewCapabilities, mode: Mode): MelviewRange {
   const range = caps.max?.[String(mode)];
-  if (range && Number.isFinite(Number(range.min)) && Number.isFinite(Number(range.max))) {
-    return { min: Number(range.min), max: Number(range.max) };
+  const min = Number(range?.min);
+  const max = Number(range?.max);
+  // Ignore ranges that are missing, back to front or not plausible for an air conditioner.
+  if (Number.isFinite(min) && Number.isFinite(max) && min < max && min >= 0 && max <= 40) {
+    return { min, max };
   }
   return DEFAULT_RANGE;
 }
@@ -125,7 +128,8 @@ export function parseTemperature(value: string | number | undefined): number | u
     return undefined;
   }
   const n = typeof value === 'number' ? value : parseFloat(value);
-  return Number.isFinite(n) ? n : undefined;
+  // Readings outside -50..100 °C are sensor faults or junk, not temperatures.
+  return Number.isFinite(n) && n >= -50 && n <= 100 ? n : undefined;
 }
 
 export type Activity = 'inactive' | 'idle' | 'heating' | 'cooling';

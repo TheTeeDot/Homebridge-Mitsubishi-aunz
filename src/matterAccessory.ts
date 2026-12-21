@@ -12,7 +12,7 @@ import * as cmd from './melview/commands.js';
 import { EnergyLedger, localDate } from './melview/energy.js';
 import { Mode } from './melview/types.js';
 import { MelviewUnit } from './melview/unit.js';
-import { homeKitName, isZoneId } from './melview/validate.js';
+import { homeKitName, modelName, isZoneId } from './melview/validate.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 
 /** Matter Thermostat SystemMode values. */
@@ -138,7 +138,7 @@ export class MelviewMatterAccessory {
       deviceType,
       parts: this.buildParts(),
       manufacturer: 'Mitsubishi Electric',
-      model: caps.modelname || caps.unittype || caps.adaptortype || 'Air conditioner',
+      model: modelName(caps),
       serialNumber: this.unit.id,
       context: { ...(cachedContext ?? {}), unitId: this.unit.id },
       clusters,
@@ -417,7 +417,8 @@ export class MelviewMatterAccessory {
   // ---------- energy ----------
 
   private get ledgerFile(): string {
-    return path.join(this.api.user.storagePath(), 'mitsubishi-aunz', `energy-${this.unit.id}.json`);
+    const safeId = this.unit.id.replace(/[^A-Za-z0-9_-]/g, '_');
+    return path.join(this.api.user.storagePath(), 'mitsubishi-aunz', `energy-${safeId}.json`);
   }
 
   private async startEnergy(): Promise<void> {

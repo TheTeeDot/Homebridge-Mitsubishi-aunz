@@ -41,7 +41,17 @@ export function homeKitName(value: unknown, fallback = 'Air conditioner'): strin
   const cleaned = String(value ?? '')
     .replace(/[^\p{L}\p{N} .,'-]/gu, ' ')
     .replace(/\s+/g, ' ')
-    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
-    .slice(0, 64);
+    .slice(0, 40)
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   return cleaned || fallback;
+}
+
+/** A model name for the accessory details. Melview's fields are usually strings, but never trust that. */
+export function modelName(caps: { modelname?: unknown; unittype?: unknown; adaptortype?: unknown }): string {
+  for (const v of [caps.modelname, caps.unittype, caps.adaptortype]) {
+    if (typeof v === 'string' && v.trim()) {
+      return v.trim().slice(0, 64);
+    }
+  }
+  return 'Air conditioner';
 }

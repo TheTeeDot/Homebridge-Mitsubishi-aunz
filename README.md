@@ -94,7 +94,10 @@ The repository is private for now, so this needs a GitHub login with access to i
 npm install
 npm test      # builds, then runs the unit and Homebridge integration tests
 npm run lint
+FUZZ_ROUNDS=1000 node --test test/fuzz.test.mjs   # longer fuzz run against hostile Melview replies
 ```
+
+The tests include race tests (polls vs commands, logins during session expiry, shutdown mid-command) and a fuzz test that feeds random and hostile cloud replies and checks that no unexpected command, LAN request or unhandled error gets through.
 
 ## Credits
 

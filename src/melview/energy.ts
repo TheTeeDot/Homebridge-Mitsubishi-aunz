@@ -27,7 +27,8 @@ export class EnergyLedger {
     this.data = {
       settledWh: Number(data?.settledWh) || 0,
       settledThrough: data?.settledThrough,
-      open: { ...(data?.open ?? {}) },
+      // A prototype-less object, so a hostile key can't reach Object.prototype.
+      open: Object.assign(Object.create(null) as Record<string, number>, data?.open ?? {}),
     };
   }
 

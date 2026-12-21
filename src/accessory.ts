@@ -8,7 +8,7 @@ import {
 import * as cmd from './melview/commands.js';
 import { Mode } from './melview/types.js';
 import { MelviewUnit } from './melview/unit.js';
-import { homeKitName, isZoneId } from './melview/validate.js';
+import { homeKitName, modelName, isZoneId } from './melview/validate.js';
 import type { MelviewPlatform } from './platform.js';
 
 type HvacMode = Mode.HEAT | Mode.COOL | Mode.AUTO;
@@ -50,7 +50,7 @@ export class MelviewAccessory {
 
     accessory.getService(S.AccessoryInformation)!
       .setCharacteristic(C.Manufacturer, 'Mitsubishi Electric')
-      .setCharacteristic(C.Model, caps.modelname || caps.unittype || caps.adaptortype || 'Air conditioner')
+      .setCharacteristic(C.Model, modelName(caps))
       .setCharacteristic(C.SerialNumber, unit.id);
 
     // ---- Heater Cooler ----
@@ -82,15 +82,13 @@ export class MelviewAccessory {
     const heat = temperatureRange(caps, Mode.HEAT);
     const cool = temperatureRange(caps, Mode.COOL);
     if (modes.heat) {
-      hc.getCharacteristic(C.HeatingThresholdTemperature)
-        .setProps({ minValue: heat.min, maxValue: heat.max, minStep: step })
+      this.setRange(hc.getCharacteristic(C.HeatingThresholdTemperature), heat, step)
         .onGet(this.whenOnline(() => this.setpoint(Mode.HEAT)))
         .onSet(v => this.run(this.setThreshold(Mode.HEAT, Number(v))));
     } else {
       this.removeCharacteristic(hc, C.HeatingThresholdTemperature);
     }
-    hc.getCharacteristic(C.CoolingThresholdTemperature)
-      .setProps({ minValue: cool.min, maxValue: cool.max, minStep: step })
+    this.setRange(hc.getCharacteristic(C.CoolingThresholdTemperature), cool, step)
       .onGet(this.whenOnline(() => this.setpoint(Mode.COOL)))
       .onSet(v => this.run(this.setThreshold(Mode.COOL, Number(v))));
 
@@ -116,6 +114,9 @@ export class MelviewAccessory {
       this.removeCharacteristic(hc, C.SwingMode);
     }
 
+    if (!hc.testCharacteristic(C.StatusFault)) {
+      hc.addOptionalCharacteristic(C.StatusFault);
+    }
     hc.getCharacteristic(C.StatusFault)
       .onGet(() => this.faulted() ? C.StatusFault.GENERAL_FAULT : C.StatusFault.NO_FAULT);
 
@@ -285,10 +286,36 @@ export class MelviewAccessory {
     return this.lastRoomTemp ?? 0;
   }
 
-  private setpoint(mode: Mode.HEAT | Mode.COOL): number {
-    const range = temperatureRange(this.unit.caps, mode);
+  /**
+   * Give a threshold the unit's range without HAP warning that the current
+   * value is outside it: widen, set an in-range value, then narrow.
+   */
+  private setRange(c: Characteristic, range: { min: number; max: number }, step: number): Characteristic {
+    const current = Number(c.value);
+    const value = this.clampedSetpoint(range);
+    c.setProps({
+      minValue: Math.min(range.min, Number.isFinite(current) ? current : range.min, c.props.minValue ?? range.min),
+      maxValue: Math.max(range.max, Number.isFinite(current) ? current : range.max, c.props.maxValue ?? range.max),
+    });
+    c.updateValue(value);
+    return c.setProps({ minValue: range.min, maxValue: range.max, minStep: step });
+  }
+
+  private clampedSetpoint(range: { min: number; max: number }): number {
     const t = parseTemperature(this.unit.state?.settemp) ?? range.min;
     return Math.min(range.max, Math.max(range.min, t));
+  }
+
+  private setpoint(mode: Mode.HEAT | Mode.COOL): number {
+    // Clamp to the range HomeKit was given, which stays fixed even if Melview's reported range changes later.
+    const C = this.platform.Characteristic;
+    const type = mode === Mode.HEAT ? C.HeatingThresholdTemperature : C.CoolingThresholdTemperature;
+    const props = this.heaterCooler?.getCharacteristic(type).props;
+    const range = temperatureRange(this.unit.caps, mode);
+    const min = props?.minValue ?? range.min;
+    const max = props?.maxValue ?? range.max;
+    const t = parseTemperature(this.unit.state?.settemp) ?? min;
+    return Math.min(max, Math.max(min, t));
   }
 
   private rotationSpeed(): number {
