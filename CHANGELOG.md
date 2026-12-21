@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 (2026-12-22)
+
+- The outdoor temperature sensor is only added once Melview sends a real outdoor reading. Units that never report one no longer get a sensor stuck at 0°, and the log says so at startup.
+
 ## 0.2.2 (2026-12-22)
 
 - Fix: the outdoor temperature sensor showed 0° when Melview sent no outdoor reading. It now keeps the last real reading and shows as inactive until one arrives.

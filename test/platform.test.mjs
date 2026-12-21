@@ -300,3 +300,15 @@ test('outdoor sensor keeps its last reading and shows inactive when Melview send
   assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, -3.5, 'below zero works');
   assert.equal(await sensor.getCharacteristic(C().CurrentTemperature).handleGetRequest(), -3.5);
 });
+
+test('no outdoor sensor until Melview sends a reading, then it appears', async () => {
+  fake.state.outdoortemp = '';
+  const { platform, accessory, log } = await launch({ outdoorTemperature: true });
+  assert.equal(accessory.getServiceById(S().TemperatureSensor, 'outdoor'), undefined);
+  assert.ok(log.lines.some(l => /hasn't sent an outdoor temperature/.test(l)));
+  fake.state.outdoortemp = '14';
+  await platform['pollAll']();
+  const sensor = accessory.getServiceById(S().TemperatureSensor, 'outdoor');
+  assert.ok(sensor, 'added once a reading arrives');
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 14);
+});

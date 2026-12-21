@@ -182,14 +182,16 @@ export class MelviewAccessory {
     }
 
     // ---- Outdoor temperature ----
+    // Added only once Melview sends a real reading, so a unit that never reports one
+    // doesn't get a sensor stuck at 0°.
     if (settings.outdoorTemperature && caps.hasoutdoortemp === 1) {
-      this.outdoor = this.service(S.TemperatureSensor, 'outdoor', `${unit.name} outdoor`);
-      this.outdoor.getCharacteristic(C.CurrentTemperature)
-        .setProps({ minValue: -50, maxValue: 100, minStep: 0.1 })
-        .onGet(() => this.outdoorReading() ?? this.lastOutdoor ?? 0);
-      // Shown as inactive until Melview gives a real reading, so a missing value isn't mistaken for 0°.
-      this.outdoor.addOptionalCharacteristic(C.StatusActive);
-      this.outdoor.updateCharacteristic(C.StatusActive, false);
+      if (this.outdoorReading() !== undefined) {
+        this.addOutdoorSensor();
+      } else {
+        this.removeService(S.TemperatureSensor, 'outdoor');
+        this.platform.log.info(`${unit.name}: Melview hasn't sent an outdoor temperature yet; ` +
+          'the outdoor sensor will appear once it does');
+      }
     } else {
       this.removeService(S.TemperatureSensor, 'outdoor');
     }
@@ -236,6 +238,21 @@ export class MelviewAccessory {
       .onGet(this.whenOnline(() => get()))
       .onSet(v => this.run(set(!!v)));
     this.switches.set(subtype, { service, get });
+  }
+
+  private addOutdoorSensor(): void {
+    const { Service: S, Characteristic: C } = this.platform;
+    this.outdoor = this.service(S.TemperatureSensor, 'outdoor', `${this.unit.name} outdoor`);
+    this.outdoor.getCharacteristic(C.CurrentTemperature)
+      .setProps({ minValue: -50, maxValue: 100, minStep: 0.1 })
+      .onGet(() => this.outdoorReading() ?? this.lastOutdoor ?? 0);
+    this.outdoor.addOptionalCharacteristic(C.StatusActive);
+    const reading = this.outdoorReading();
+    if (reading !== undefined) {
+      this.lastOutdoor = reading;
+      this.outdoor.updateCharacteristic(C.CurrentTemperature, reading);
+    }
+    this.outdoor.updateCharacteristic(C.StatusActive, reading !== undefined);
   }
 
   private outdoorReading(): number | undefined {
@@ -471,6 +488,12 @@ export class MelviewAccessory {
     }
     for (const { service, get } of this.switches.values()) {
       service.updateCharacteristic(C.On, get());
+    }
+    const { settings } = this.platform;
+    if (!this.outdoor && settings.outdoorTemperature && this.unit.caps.hasoutdoortemp === 1 && this.outdoorReading() !== undefined) {
+      this.addOutdoorSensor();
+      this.platform.log.info(`${this.unit.name}: outdoor temperature received; adding the outdoor sensor`);
+      this.platform.api.updatePlatformAccessories([this.accessory]);
     }
     if (this.outdoor) {
       if (s.outdoortemp !== this.lastOutdoorRaw) {
