@@ -284,3 +284,19 @@ test('units already added from a building that is now ignored are removed', asyn
   assert.deepEqual(api.unregistered.map(a => a.displayName), ['Deck']);
   assert.ok(log.lines.some(l => /Removing Deck: its building is ignored/.test(l)), log.lines.join('\n'));
 });
+
+test('outdoor sensor keeps its last reading and shows inactive when Melview sends none', async () => {
+  const { platform, accessory, log } = await launch({ outdoorTemperature: true });
+  const sensor = accessory.getServiceById(S().TemperatureSensor, 'outdoor');
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 9);
+  assert.equal(sensor.getCharacteristic(C().StatusActive).value, true);
+  assert.ok(log.lines.some(l => /outdoor reading "9"/.test(l)), log.lines.join('\n'));
+  fake.state.outdoortemp = '';
+  await platform['pollAll']();
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, 9, 'keeps the last good reading');
+  assert.equal(sensor.getCharacteristic(C().StatusActive).value, false);
+  fake.state.outdoortemp = '-3.5';
+  await platform['pollAll']();
+  assert.equal(sensor.getCharacteristic(C().CurrentTemperature).value, -3.5, 'below zero works');
+  assert.equal(await sensor.getCharacteristic(C().CurrentTemperature).handleGetRequest(), -3.5);
+});

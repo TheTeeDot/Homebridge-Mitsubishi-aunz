@@ -23,6 +23,9 @@ export class MelviewAccessory {
   private readonly heaterCooler: Service;
   private readonly switches = new Map<string, { service: Service; get: () => boolean }>();
   private outdoor?: Service;
+  /** Last outdoor reading Melview gave; kept when a poll comes back without one. */
+  private lastOutdoor?: number;
+  private lastOutdoorRaw?: unknown = null;
   private wifiService?: Service;
   private readonly alerts = new Map<string, { service: Service; get: () => boolean }>();
   /** Mode HomeKit last asked for, so a threshold sent in the same tap is checked against it. */
@@ -183,7 +186,10 @@ export class MelviewAccessory {
       this.outdoor = this.service(S.TemperatureSensor, 'outdoor', `${unit.name} outdoor`);
       this.outdoor.getCharacteristic(C.CurrentTemperature)
         .setProps({ minValue: -50, maxValue: 100, minStep: 0.1 })
-        .onGet(() => parseTemperature(this.unit.state?.outdoortemp) ?? 0);
+        .onGet(() => this.outdoorReading() ?? this.lastOutdoor ?? 0);
+      // Shown as inactive until Melview gives a real reading, so a missing value isn't mistaken for 0°.
+      this.outdoor.addOptionalCharacteristic(C.StatusActive);
+      this.outdoor.updateCharacteristic(C.StatusActive, false);
     } else {
       this.removeService(S.TemperatureSensor, 'outdoor');
     }
@@ -230,6 +236,10 @@ export class MelviewAccessory {
       .onGet(this.whenOnline(() => get()))
       .onSet(v => this.run(set(!!v)));
     this.switches.set(subtype, { service, get });
+  }
+
+  private outdoorReading(): number | undefined {
+    return parseTemperature(this.unit.state?.outdoortemp);
   }
 
   private wifiLow(): number {
@@ -462,9 +472,17 @@ export class MelviewAccessory {
     for (const { service, get } of this.switches.values()) {
       service.updateCharacteristic(C.On, get());
     }
-    const outdoor = parseTemperature(s.outdoortemp);
-    if (this.outdoor && outdoor !== undefined) {
-      this.outdoor.updateCharacteristic(C.CurrentTemperature, outdoor);
+    if (this.outdoor) {
+      if (s.outdoortemp !== this.lastOutdoorRaw) {
+        this.lastOutdoorRaw = s.outdoortemp;
+        this.platform.log.debug(`${this.unit.name}: outdoor temperature from Melview: ${JSON.stringify(s.outdoortemp ?? null)}`);
+      }
+      const outdoor = this.outdoorReading();
+      if (outdoor !== undefined) {
+        this.lastOutdoor = outdoor;
+        this.outdoor.updateCharacteristic(C.CurrentTemperature, outdoor);
+      }
+      this.outdoor.updateCharacteristic(C.StatusActive, this.unit.online && outdoor !== undefined);
     }
   }
 

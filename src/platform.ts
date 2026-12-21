@@ -233,6 +233,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       `dry ${c.hasdrymode === 0 ? 'no' : 'yes'}, cool only ${yes(c.hascoolonly)}, half degrees ${yes(c.halfdeg)}, ` +
       `swing ${yes(c.hasswing)}, horizontal vane ${yes(c.hasairdirh)}, outdoor temp ${yes(c.hasoutdoortemp)}, ` +
       `energy monitoring ${yes(c.hasenergy)}, zones ${unit.state?.zones?.length ?? 0}, ` +
+      `outdoor reading ${JSON.stringify(unit.state?.outdoortemp ?? null).slice(0, 20)}, ` +
       `Wi-Fi signal ${JSON.stringify(this.wifiByUnit.get(unit.id) ?? null).slice(0, 20)}`);
   }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 (2026-12-22)
+
+- Fix: the outdoor temperature sensor showed 0° when Melview sent no outdoor reading. It now keeps the last real reading and shows as inactive until one arrives.
+- The startup log shows each unit's raw outdoor reading, and debug logging shows every change, to help diagnose units that don't report one.
+- Releases now need notes in this changelog, and each one gets a GitHub release with those notes, which the Homebridge UI shows.
+
 ## 0.2.1 (2026-12-22)
 
 - Fix: the Wi-Fi battery always showed low. Melview reports signal as bars (for example "3"), not dBm, so 3 bars read as 3%. Bars now map to a percentage out of 4 (3 bars = 75%).
