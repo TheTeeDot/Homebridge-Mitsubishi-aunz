@@ -80,7 +80,14 @@ jobs:
             bump=$(git log --format=%H -G"\"version\": \"$v\"" -- package.json | tail -1)
             if [ "$v" != "$VERSION" ] && [ -n "$next" ] && ! gh release view "v$v" >/dev/null 2>&1; then
               node scripts/changelog-notes.mjs "$v" > "$RUNNER_TEMP/notes-$v.md"
-              gh release create "v$v" --target "$(git rev-parse "$next^")" --title "v$v" --notes-file "$RUNNER_TEMP/notes-$v.md" --latest=false
+              target=$(git rev-parse "$next^")
+              # GITHUB_TOKEN can't create a tag on a commit whose workflow files differ
+              # from today's, so those releases are tagged at this commit instead.
+              if ! git diff --quiet "$target" "$GITHUB_SHA" -- .github/workflows; then
+                printf '\n\nThe code for this version is at commit %s.\n' "$target" >> "$RUNNER_TEMP/notes-$v.md"
+                target="$GITHUB_SHA"
+              fi
+              gh release create "v$v" --target "$target" --title "v$v" --notes-file "$RUNNER_TEMP/notes-$v.md" --latest=false
             fi
             next="$bump"
           done
