@@ -1,0 +1,38 @@
+import { PlatformConfig } from 'homebridge';
+
+export interface PluginConfig {
+  user: string;
+  password: string;
+  pollInterval: number;
+  localControl: boolean;
+  swing: boolean;
+  horizontalSwing: boolean;
+  dryModeSwitch: boolean;
+  fanModeSwitch: boolean;
+  autoFanSwitch: boolean;
+  outdoorTemperature: boolean;
+  zones: boolean;
+  excludeUnits: string[];
+}
+
+const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+
+export function readConfig(config: PlatformConfig): PluginConfig {
+  const poll = Number(config.pollInterval ?? 30);
+  return {
+    user: typeof config.user === 'string' ? config.user.trim() : '',
+    password: typeof config.password === 'string' ? config.password : '',
+    pollInterval: Number.isFinite(poll) ? Math.min(600, Math.max(10, Math.round(poll))) : 30,
+    localControl: bool(config.localControl, true),
+    swing: bool(config.swing, true),
+    horizontalSwing: bool(config.horizontalSwing, false),
+    dryModeSwitch: bool(config.dryModeSwitch, false),
+    fanModeSwitch: bool(config.fanModeSwitch, false),
+    autoFanSwitch: bool(config.autoFanSwitch, false),
+    outdoorTemperature: bool(config.outdoorTemperature, false),
+    zones: bool(config.zones, true),
+    excludeUnits: Array.isArray(config.excludeUnits)
+      ? config.excludeUnits.filter((u): u is string => typeof u === 'string').map(u => u.trim())
+      : [],
+  };
+}

@@ -1,0 +1,138 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { HomebridgeAPI } from '../node_modules/homebridge/dist/api.js';
+import { MelviewPlatform } from '../dist/platform.js';
+import { FakeMelview, capturingLog, sleep } from './helpers.mjs';
+
+let fake;
+let api;
+let realFetch;
+
+beforeEach(() => {
+  fake = new FakeMelview();
+  realFetch = globalThis.fetch;
+  globalThis.fetch = fake.fetch;
+  api = new HomebridgeAPI();
+  api.registered = [];
+  api.unregistered = [];
+  api.registerPlatformAccessories = (_p, _n, list) => api.registered.push(...list);
+  api.unregisterPlatformAccessories = (_p, _n, list) => api.unregistered.push(...list);
+  api.updatePlatformAccessories = () => {};
+});
+
+afterEach(() => {
+  api.emit('shutdown');
+  globalThis.fetch = realFetch;
+});
+
+async function launch(config = {}, cached = []) {
+  const log = capturingLog();
+  const platform = new MelviewPlatform(log, { platform: 'MitsubishiAUNZMelview', user: 'a@b.c', password: 'pw', ...config }, api);
+  cached.forEach(a => platform.configureAccessory(a));
+  api.emit('didFinishLaunching');
+  for (let i = 0; i < 50 && api.registered.length === 0 && ![...platform['handlers'].values()].length; i++) {
+    await sleep(10);
+  }
+  const accessory = api.registered[0] ?? cached[0];
+  return { platform, log, accessory };
+}
+
+const C = () => api.hap.Characteristic;
+const S = () => api.hap.Service;
+
+test('discovers the unit and builds the Heater Cooler from capabilities', async () => {
+  const { accessory } = await launch({ outdoorTemperature: true, dryModeSwitch: true });
+  assert.ok(accessory, 'accessory registered');
+  const hc = accessory.getService(S().HeaterCooler);
+  assert.equal(hc.getCharacteristic(C().HeatingThresholdTemperature).props.minStep, 0.5);
+  assert.equal(hc.getCharacteristic(C().HeatingThresholdTemperature).props.minValue, 10);
+  assert.ok(hc.testCharacteristic(C().SwingMode));
+  assert.deepEqual(hc.getCharacteristic(C().TargetHeaterCoolerState).props.validValues, [0, 1, 2]);
+  assert.equal(hc.getCharacteristic(C().RotationSpeed).value, 67, 'FS3 is the middle of three speeds');
+  assert.ok(accessory.getServiceById(S().TemperatureSensor, 'outdoor'));
+  assert.ok(accessory.getServiceById(S().Switch, 'dry'));
+  assert.equal(accessory.getService(S().AccessoryInformation).getCharacteristic(C().Model).value, 'MSZ-AP50');
+});
+
+test('turning off in HomeKit sends exactly PW0 and nothing else', async () => {
+  const { accessory } = await launch();
+  const hc = accessory.getService(S().HeaterCooler);
+  await hc.getCharacteristic(C().Active).handleSetRequest(0);
+  await hc.getCharacteristic(C().RotationSpeed).handleSetRequest(0);
+  await sleep(500);
+  assert.deepEqual(fake.commands(), ['PW0']);
+});
+
+test('changes made outside HomeKit are pushed to HomeKit on the next poll', async () => {
+  const { platform, accessory } = await launch();
+  const hc = accessory.getService(S().HeaterCooler);
+  assert.equal(hc.getCharacteristic(C().Active).value, 1);
+  fake.state.power = 0;
+  fake.state.settemp = '24.5';
+  await platform['pollAll']();
+  assert.equal(hc.getCharacteristic(C().Active).value, 0);
+  assert.equal(hc.getCharacteristic(C().HeatingThresholdTemperature).value, 24.5);
+  assert.equal(hc.getCharacteristic(C().CurrentHeaterCoolerState).value, 0);
+});
+
+test('heat mode in standby shows idle, not heating', async () => {
+  fake.state.standby = 1;
+  const { accessory } = await launch();
+  const hc = accessory.getService(S().HeaterCooler);
+  assert.equal(hc.getCharacteristic(C().CurrentHeaterCoolerState).value, C().CurrentHeaterCoolerState.IDLE);
+});
+
+test('a cloud failure gives HomeKit "No Response" instead of crashing', async () => {
+  const { accessory } = await launch();
+  fake.failCommands = true;
+  const hc = accessory.getService(S().HeaterCooler);
+  let unhandled = 0;
+  const onUnhandled = () => unhandled++;
+  process.on('unhandledRejection', onUnhandled);
+  await assert.rejects(
+    hc.getCharacteristic(C().HeatingThresholdTemperature).handleSetRequest(22),
+    e => e === api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE || e?.hapStatus === api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE,
+  );
+  await sleep(50);
+  process.off('unhandledRejection', onUnhandled);
+  assert.equal(unhandled, 0);
+});
+
+test('swing uses the AV vane command', async () => {
+  const { accessory } = await launch();
+  const hc = accessory.getService(S().HeaterCooler);
+  await hc.getCharacteristic(C().SwingMode).handleSetRequest(1);
+  await hc.getCharacteristic(C().SwingMode).handleSetRequest(0);
+  assert.deepEqual(fake.commands(), ['AV7', 'AV0']);
+});
+
+test('cool-only units without auto get only Cool', async () => {
+  fake.caps.hascoolonly = 1;
+  const { accessory } = await launch();
+  const hc = accessory.getService(S().HeaterCooler);
+  assert.deepEqual(hc.getCharacteristic(C().TargetHeaterCoolerState).props.validValues, [2]);
+  assert.equal(hc.testCharacteristic(C().HeatingThresholdTemperature), false);
+});
+
+test('units removed from the account are unregistered; discovery failures retry', async () => {
+  const stale = new api.platformAccessory('Old', api.hap.uuid.generate('melview:999'));
+  const { log } = await launch({}, [stale]);
+  assert.deepEqual(api.unregistered.map(a => a.displayName), ['Old']);
+  api.emit('shutdown');
+
+  fake.sessionDead = false;
+  globalThis.fetch = async () => { throw new TypeError('offline'); };
+  api = new HomebridgeAPI();
+  const log2 = capturingLog();
+  new MelviewPlatform(log2, { user: 'a', password: 'b' }, api);
+  api.emit('didFinishLaunching');
+  await sleep(50);
+  assert.ok(log2.lines.some(l => /Trying again in/.test(l)), log2.lines.join('\n'));
+  assert.ok(log.lines.every(l => !l.includes('pw')), 'password never logged');
+});
+
+test('missing credentials log an error and do nothing', () => {
+  const log = capturingLog();
+  new MelviewPlatform(log, {}, api);
+  assert.ok(log.lines.some(l => l.startsWith('error')));
+});

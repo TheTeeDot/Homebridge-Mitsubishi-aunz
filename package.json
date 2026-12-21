@@ -1,0 +1,47 @@
+{
+  "displayName": "Mitsubishi Electric AU/NZ (Melview)",
+  "name": "homebridge-mitsubishi-aunz",
+  "version": "0.1.0",
+  "description": "Control Mitsubishi Electric air conditioners on the AU/NZ Melview (Wi-Fi Control) cloud from Apple HomeKit.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "config.schema.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "homebridge": "^1.8.0 || ^2.0.0",
+    "node": "^20.18.0 || ^22.12.0 || ^24.0.0"
+  },
+  "scripts": {
+    "build": "rimraf ./dist && tsc",
+    "lint": "eslint . --max-warnings=0",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "watch": "npm run build && npm link && nodemon",
+    "prepublishOnly": "npm run lint && npm test"
+  },
+  "keywords": [
+    "homebridge-plugin",
+    "homebridge",
+    "homekit",
+    "mitsubishi",
+    "melview",
+    "wi-fi control",
+    "air conditioner",
+    "heat pump",
+    "australia",
+    "new zealand"
+  ],
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^22.19.1",
+    "eslint": "^9.39.1",
+    "homebridge": "^2.6.0",
+    "rimraf": "^6.1.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1"
+  }
+}

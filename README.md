@@ -1,0 +1,75 @@
+# homebridge-mitsubishi-aunz
+
+Control Mitsubishi Electric air conditioners and heat pumps from Apple HomeKit through the **Australia / New Zealand Melview cloud** (the Mitsubishi Electric *Wi-Fi Control* app, `api.melview.net`).
+
+This plugin is **not** for the European/US MELCloud or MELCloud Home services.
+
+- Homebridge 1.8 or 2.x, Node.js 20.18+, 22.12+ or 24 (Homebridge 2.6 needs Node 22.20+)
+- No runtime dependencies: it uses Node's built-in `fetch`
+
+## What you get
+
+| HomeKit | Melview |
+| --- | --- |
+| Heater Cooler tile: on/off, Heat / Cool / Auto | `PW`, `MD1` / `MD3` / `MD8` |
+| Target temperature, in 0.5° steps where the unit supports it (`halfdeg`), limited to the unit's range per mode | `TS` |
+| Fan speed slider with exactly as many steps as the unit has (`fanstage`) | `FS` |
+| Oscillate (vertical swing) | `AV7` on, `AV0` (auto vane) or `AV3` off |
+| Heating / Cooling / Idle status (idle during pre-heat and defrost) | `standby`, room vs target temperature |
+| "Not responding" fault badge when the unit loses its connection or reports a fault | `fault` |
+| Optional switches: Dry mode, Fan only, Auto fan, Horizontal swing, ducted zones | `MD2`, `MD7`, `FS0`, `AH12`, `Z<id>1/0` |
+| Optional outdoor temperature sensor | `outdoortemp` |
+
+Modes the unit doesn't have (`hasautomode`, `hascoolonly`, `hasdrymode`) are left out of HomeKit.
+
+## Configuration
+
+Use the Homebridge UI, or add this to `config.json`:
+
+```json
+{
+  "platform": "MitsubishiAUNZMelview",
+  "user": "you@example.com",
+  "password": "your Wi-Fi Control password"
+}
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `pollInterval` | `30` | Seconds between status checks per account (10–600). Changes you make in HomeKit update instantly; this only affects how quickly changes from the remote or the app show up. |
+| `localControl` | `true` | Also push each command to the adapter on your LAN for a faster response. |
+| `swing` | `true` | Show Oscillate on units with `hasswing`. |
+| `horizontalSwing` | `false` | Horizontal swing switch on units with `hasairdirh`. |
+| `dryModeSwitch` / `fanModeSwitch` | `false` | Switches that put the unit in Dry or Fan-only mode. Turning the switch off turns the unit off. |
+| `autoFanSwitch` | `false` | Switch for automatic fan speed on units with `hasautofan`. |
+| `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. |
+| `zones` | `true` | One switch per zone on ducted units. |
+| `excludeUnits` | `[]` | Melview unit IDs to leave out. |
+
+## How it talks to Melview
+
+- One login is shared by all units, and it's renewed before the cookie expires. If Melview ends the session (it answers `401` or `503`), the plugin logs in again and retries once.
+- If Melview rejects your password, the plugin waits 10 minutes before trying again, so your account doesn't get locked.
+- Every request has a timeout (15 s cloud, 5 s LAN). Failures show as "No Response" in the Home app. They never stop Homebridge.
+- Changes made within 0.4 s of each other (for example, dragging the temperature slider) are sent as one command.
+- Units are polled one after another, every `pollInterval` seconds. Capabilities, including the adapter's LAN address, are refreshed every 6 hours. The LAN address is also refreshed straight away if a local send fails.
+- Sends app version 6.5.2090 and API v3, matching the current Wi-Fi Control app.
+- Every command is logged, for example `Lounge: sending PW0`.
+
+## Development
+
+```sh
+npm install
+npm test      # builds, then runs the unit and Homebridge integration tests
+npm run lint
+```
+
+## Credits
+
+Built from scratch for Homebridge 2. The Melview protocol details come from
+[aurc/melview-mitsubishi-au-nz](https://github.com/aurc/melview-mitsubishi-au-nz),
+[michaelmurfy/melview-mitsubishi-au-nz-2.0](https://github.com/michaelmurfy/melview-mitsubishi-au-nz-2.0),
+[jz-v/ha-melview](https://github.com/jz-v/ha-melview) and
+[lennyby93/node-mmcontrol](https://github.com/lennyby93/node-mmcontrol).
+
+Licensed under Apache-2.0.

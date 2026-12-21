@@ -1,0 +1,155 @@
+import { API, Characteristic, DynamicPlatformPlugin, Logging, PlatformAccessory, PlatformConfig, Service } from 'homebridge';
+
+import { MelviewAccessory } from './accessory.js';
+import { PluginConfig, readConfig } from './config.js';
+import { MelviewAuthError, MelviewClient } from './melview/client.js';
+import { MelviewUnit } from './melview/unit.js';
+import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
+
+const DISCOVERY_RETRY_MIN_MS = 30_000;
+const DISCOVERY_RETRY_MAX_MS = 15 * 60_000;
+const CAPABILITY_REFRESH_MS = 6 * 60 * 60_000;
+
+export class MelviewPlatform implements DynamicPlatformPlugin {
+  readonly Service: typeof Service;
+  readonly Characteristic: typeof Characteristic;
+  readonly settings: PluginConfig;
+  private readonly cached = new Map<string, PlatformAccessory>();
+  private readonly handlers = new Map<string, MelviewAccessory>();
+  private client?: MelviewClient;
+  private pollTimer?: NodeJS.Timeout;
+  private retryTimer?: NodeJS.Timeout;
+  private retryDelay = DISCOVERY_RETRY_MIN_MS;
+  private lastCapabilityRefresh = 0;
+  private stopped = false;
+
+  constructor(
+    readonly log: Logging,
+    readonly config: PlatformConfig,
+    readonly api: API,
+  ) {
+    this.Service = api.hap.Service;
+    this.Characteristic = api.hap.Characteristic;
+    this.settings = readConfig(config);
+
+    if (!this.settings.user || !this.settings.password) {
+      this.log.error('Enter the email and password you use in the Mitsubishi Wi-Fi Control app.');
+      return;
+    }
+
+    this.client = new MelviewClient({ user: this.settings.user, password: this.settings.password, log: this.log });
+    api.on('didFinishLaunching', () => void this.discover());
+    api.on('shutdown', () => this.stop());
+  }
+
+  configureAccessory(accessory: PlatformAccessory): void {
+    this.cached.set(accessory.UUID, accessory);
+  }
+
+  private async discover(): Promise<void> {
+    if (!this.client || this.stopped) {
+      return;
+    }
+    try {
+      const buildings = await this.client.buildings();
+      const seen = new Set<string>();
+      for (const building of buildings) {
+        for (const room of building.units ?? []) {
+          if (this.settings.excludeUnits.includes(String(room.unitid))) {
+            this.log.info(`Skipping excluded unit ${room.room} (${room.unitid})`);
+            continue;
+          }
+          const uuid = this.api.hap.uuid.generate(`melview:${room.unitid}`);
+          seen.add(uuid);
+          await this.setUpUnit(uuid, String(room.unitid), room.room);
+        }
+      }
+      // Only prune once Melview has given us a full list.
+      const stale = [...this.cached.values()].filter(a => !seen.has(a.UUID));
+      if (stale.length > 0) {
+        stale.forEach(a => {
+          this.log.info(`Removing ${a.displayName}: no longer on the Melview account`);
+          this.handlers.get(a.UUID)?.dispose();
+          this.handlers.delete(a.UUID);
+          this.cached.delete(a.UUID);
+        });
+        this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
+      }
+      this.retryDelay = DISCOVERY_RETRY_MIN_MS;
+      this.lastCapabilityRefresh = Date.now();
+      this.schedulePoll();
+    } catch (e) {
+      const delay = e instanceof MelviewAuthError ? DISCOVERY_RETRY_MAX_MS : this.retryDelay;
+      this.log.error(`Could not load units from Melview: ${e instanceof Error ? e.message : String(e)}. ` +
+        `Trying again in ${Math.round(delay / 60_000 * 10) / 10} min.`);
+      this.retryDelay = Math.min(DISCOVERY_RETRY_MAX_MS, this.retryDelay * 2);
+      this.retryTimer = setTimeout(() => void this.discover(), delay);
+    }
+  }
+
+  private async setUpUnit(uuid: string, unitId: string, room: string): Promise<void> {
+    if (this.handlers.has(uuid)) {
+      return;
+    }
+    let accessory = this.cached.get(uuid);
+    const unit = new MelviewUnit(this.client!, unitId, room, this.log, this.settings.localControl);
+    try {
+      await unit.refreshCapabilities();
+    } catch (e) {
+      if (!accessory?.context.caps) {
+        throw e;
+      }
+      this.log.warn(`${room}: could not refresh capabilities, using the saved ones: ${String(e)}`);
+      unit.caps = accessory.context.caps;
+    }
+    await unit.poll(true);
+
+    if (!accessory) {
+      this.log.info(`Adding ${room} (${unitId})`);
+      accessory = new this.api.platformAccessory(room, uuid, this.api.hap.Categories.AIR_CONDITIONER);
+      accessory.context.unitId = unitId;
+      accessory.context.caps = unit.caps;
+      this.handlers.set(uuid, new MelviewAccessory(this, accessory, unit));
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+      this.cached.set(uuid, accessory);
+    } else {
+      this.log.info(`Restoring ${room} (${unitId})`);
+      accessory.context.unitId = unitId;
+      accessory.context.caps = unit.caps;
+      this.handlers.set(uuid, new MelviewAccessory(this, accessory, unit));
+      this.api.updatePlatformAccessories([accessory]);
+    }
+  }
+
+  private schedulePoll(): void {
+    if (this.stopped) {
+      return;
+    }
+    this.pollTimer = setTimeout(() => void this.pollAll(), this.settings.pollInterval * 1000);
+  }
+
+  /** Poll units one after another, so a large account doesn't burst requests at Melview. */
+  private async pollAll(): Promise<void> {
+    const refreshCaps = Date.now() - this.lastCapabilityRefresh > CAPABILITY_REFRESH_MS;
+    for (const handler of this.handlers.values()) {
+      if (this.stopped) {
+        return;
+      }
+      if (refreshCaps) {
+        await handler.unit.refreshCapabilities().catch(e => this.log.debug(`Capability refresh failed: ${String(e)}`));
+      }
+      await handler.unit.poll();
+    }
+    if (refreshCaps) {
+      this.lastCapabilityRefresh = Date.now();
+    }
+    this.schedulePoll();
+  }
+
+  private stop(): void {
+    this.stopped = true;
+    clearTimeout(this.pollTimer);
+    clearTimeout(this.retryTimer);
+    this.handlers.forEach(h => h.dispose());
+  }
+}

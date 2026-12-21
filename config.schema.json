@@ -1,0 +1,54 @@
+{
+  "pluginAlias": "MitsubishiAUNZMelview",
+  "pluginType": "platform",
+  "singular": true,
+  "headerDisplay": "Uses the Mitsubishi Electric **Wi-Fi Control** (Melview) cloud for Australia and New Zealand. Sign in with the same email and password you use in the Wi-Fi Control app.",
+  "footerDisplay": "Units are found automatically. Features a unit doesn't support are left out even if switched on here.",
+  "schema": {
+    "type": "object",
+    "properties": {
+      "name": { "title": "Name", "type": "string", "default": "Mitsubishi AU/NZ" },
+      "user": { "title": "Email", "type": "string", "format": "email", "required": true },
+      "password": { "title": "Password", "type": "string", "required": true, "x-schema-form": { "type": "password" } },
+      "pollInterval": {
+        "title": "Status refresh (seconds)",
+        "description": "How often to check each unit for changes made outside HomeKit. Lower values send more requests to Melview.",
+        "type": "integer", "default": 30, "minimum": 10, "maximum": 600
+      },
+      "localControl": {
+        "title": "Also send commands over the local network",
+        "description": "Pushes each command straight to the Wi-Fi adapter on your LAN for a faster response. Commands still go through the cloud.",
+        "type": "boolean", "default": true
+      },
+      "swing": { "title": "Vertical swing (Oscillate)", "type": "boolean", "default": true },
+      "horizontalSwing": { "title": "Horizontal swing switch", "type": "boolean", "default": false },
+      "dryModeSwitch": { "title": "Dry mode switch", "type": "boolean", "default": false },
+      "fanModeSwitch": { "title": "Fan-only mode switch", "type": "boolean", "default": false },
+      "autoFanSwitch": { "title": "Auto fan speed switch", "type": "boolean", "default": false },
+      "outdoorTemperature": { "title": "Outdoor temperature sensor", "type": "boolean", "default": false },
+      "zones": { "title": "Zone switches (ducted units)", "type": "boolean", "default": true },
+      "excludeUnits": {
+        "title": "Units to leave out",
+        "description": "Melview unit IDs (shown in the Homebridge log at startup).",
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    }
+  },
+  "layout": [
+    "user",
+    "password",
+    {
+      "type": "fieldset",
+      "title": "Features",
+      "expandable": true,
+      "items": ["swing", "horizontalSwing", "dryModeSwitch", "fanModeSwitch", "autoFanSwitch", "outdoorTemperature", "zones"]
+    },
+    {
+      "type": "fieldset",
+      "title": "Advanced",
+      "expandable": true,
+      "items": ["name", "pollInterval", "localControl", { "key": "excludeUnits", "type": "array", "items": ["excludeUnits[]"] }]
+    }
+  ]
+}
