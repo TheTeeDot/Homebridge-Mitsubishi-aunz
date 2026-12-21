@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 (2026-12-22)
+
+- Logs each building it finds at startup, with its ID and number of units, before the units themselves.
+- New `ignoreBuildings` setting: building IDs or names to leave out. Units already added from those buildings are removed.
+
 ## 0.1.0 (2026-12-22)
 
 First version, written for Homebridge 2. Published on npm as `homebridge-mitsubishi-melview-aunz`.
@@ -11,8 +16,7 @@ First version, written for Homebridge 2. Published on npm as `homebridge-mitsubi
 - Commands are also sent to the adapter on the LAN, and its address is looked up again if it moves.
 - No runtime dependencies.
 - Optional Matter mode: units published as Matter air conditioners, with an energy reading for Apple Home's Energy view.
-- Logs each building and unit it finds at startup, with each unit's capabilities.
-- Optional list of buildings to ignore, by ID or name.
+- Logs each unit's capabilities at startup.
 - Hidden ducted zones are left out.
 - Optional vane position switches, grouped on their own accessory per unit.
 - No Response on lost connection; optional Defrost and Fault contact sensors.
