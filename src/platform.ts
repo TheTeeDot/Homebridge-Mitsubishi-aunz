@@ -8,7 +8,7 @@ import { VaneAccessory } from './vaneAccessory.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
 import { MelviewUnit } from './melview/unit.js';
-import { homeKitName, isSafeId } from './melview/validate.js';
+import { homeKitName, isSafeId, logText } from './melview/validate.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 
 const DISCOVERY_RETRY_MIN_MS = 30_000;
@@ -81,6 +81,12 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     return true;
   }
 
+  private isIgnoredBuilding(building: { buildingid: string; building: string }): boolean {
+    const id = String(building.buildingid ?? '').trim();
+    const name = String(building.building ?? '').trim().toLowerCase();
+    return this.settings.ignoreBuildings.some(entry => entry === id || entry.toLowerCase() === name);
+  }
+
   private async discover(): Promise<void> {
     if (!this.client || this.stopped) {
       return;
@@ -90,15 +96,24 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       const buildings = await this.client.buildings();
       const seen = new Set<string>();
       const seenMatter = new Set<string>();
+      const ignored = new Set<string>();
       for (const building of buildings) {
-        for (const room of building.units ?? []) {
+        const units = building.units ?? [];
+        const label = `building "${logText(building.building)}" (${logText(building.buildingid, 20)})`;
+        if (this.isIgnoredBuilding(building)) {
+          this.log.info(`Skipping ${label} with ${units.length} unit(s): ignored in settings`);
+          units.forEach(room => ignored.add(this.api.hap.uuid.generate(`melview:${room.unitid}`)));
+          continue;
+        }
+        this.log.info(`Found ${label} with ${units.length} unit(s)`);
+        for (const room of units) {
           this.wifiByUnit.set(String(room.unitid), room.wifi);
           if (!isSafeId(room.unitid)) {
             this.log.warn('Skipping a unit with an unexpected id from Melview');
             continue;
           }
           if (this.settings.excludeUnits.includes(String(room.unitid))) {
-            this.log.info(`Skipping excluded unit ${room.room} (${room.unitid})`);
+            this.log.info(`Skipping excluded unit ${logText(room.room)} (${room.unitid})`);
             continue;
           }
           const uuid = this.api.hap.uuid.generate(`melview:${room.unitid}`);
@@ -115,7 +130,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       const stale = [...this.cached.values()].filter(a => !seen.has(a.UUID) && !this.vaneUuids.has(a.UUID));
       if (stale.length > 0) {
         stale.forEach(a => {
-          this.log.info(`Removing ${a.displayName}: no longer on the Melview account`);
+          this.log.info(`Removing ${a.displayName}: ` +
+            (ignored.has(a.UUID) ? 'its building is ignored in settings' : 'no longer on the Melview account'));
           this.handlers.get(a.UUID)?.dispose();
           this.handlers.delete(a.UUID);
           this.vanes.get(a.UUID)?.dispose();

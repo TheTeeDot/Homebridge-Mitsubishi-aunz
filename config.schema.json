@@ -75,6 +75,14 @@
         "type": "boolean",
         "default": true
       },
+      "ignoreBuildings": {
+        "title": "Buildings to ignore",
+        "description": "Building IDs or names, as shown in the Homebridge log at startup (for example 12345 or Beach House). Units in these buildings are left out, and removed if already added.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "excludeUnits": {
         "title": "Units to leave out",
         "description": "Melview unit IDs (shown in the Homebridge log at startup).",
@@ -182,6 +190,13 @@
         "name",
         "pollInterval",
         "localControl",
+        {
+          "key": "ignoreBuildings",
+          "type": "array",
+          "items": [
+            "ignoreBuildings[]"
+          ]
+        },
         {
           "key": "excludeUnits",
           "type": "array",

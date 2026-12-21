@@ -55,3 +55,10 @@ export function modelName(caps: { modelname?: unknown; unittype?: unknown; adapt
   }
   return 'Air conditioner';
 }
+
+/** Text from the cloud made safe for one log line: no control characters, bounded length. */
+export function logText(value: unknown, max = 60): string {
+  // eslint-disable-next-line no-control-regex
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}

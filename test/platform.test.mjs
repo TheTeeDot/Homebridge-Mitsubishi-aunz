@@ -254,3 +254,27 @@ test('no battery service without the Wi-Fi setting', async () => {
   const { accessory } = await launch();
   assert.equal(accessory.getServiceById(S().Battery, 'wifi'), undefined);
 });
+
+test('logs each building found and skips ignored buildings by name or id', async () => {
+  fake.extraBuildings = [
+    { buildingid: '77', building: 'Beach House', units: [{ unitid: '456', room: 'Deck' }] },
+    { buildingid: '88', building: 'Empty Flat', units: [] },
+  ];
+  const { log } = await launch({ ignoreBuildings: ['beach house', '88'] });
+  assert.ok(log.lines.some(l => /Found building "Home" \(1\) with 1 unit/.test(l)), log.lines.join('\n'));
+  assert.ok(log.lines.some(l => /Skipping building "Beach House" \(77\) with 1 unit.*ignored/.test(l)));
+  assert.ok(log.lines.some(l => /Skipping building "Empty Flat" \(88\) with 0 unit/.test(l)));
+  assert.equal(api.registered.length, 1);
+  assert.equal(api.registered[0].UUID, api.hap.uuid.generate('melview:123'));
+});
+
+test('units already added from a building that is now ignored are removed', async () => {
+  fake.extraBuildings = [{ buildingid: '77', building: 'Beach House', units: [{ unitid: '456', room: 'Deck' }] }];
+  const old = new api.platformAccessory('Deck', api.hap.uuid.generate('melview:456'));
+  const { log } = await launch({ ignoreBuildings: ['77'] }, [old]);
+  for (let i = 0; i < 50 && api.unregistered.length === 0; i++) {
+    await sleep(10);
+  }
+  assert.deepEqual(api.unregistered.map(a => a.displayName), ['Deck']);
+  assert.ok(log.lines.some(l => /Removing Deck: its building is ignored/.test(l)), log.lines.join('\n'));
+});

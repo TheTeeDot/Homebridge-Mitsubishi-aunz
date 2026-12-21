@@ -14,6 +14,7 @@ export interface PluginConfig {
   outdoorTemperature: boolean;
   zones: boolean;
   excludeUnits: string[];
+  ignoreBuildings: string[];
   matter: boolean;
   wifiSignal: boolean;
   wifiLowPercent: number;
@@ -42,6 +43,9 @@ export function readConfig(config: PlatformConfig): PluginConfig {
     zones: bool(config.zones, true),
     excludeUnits: Array.isArray(config.excludeUnits)
       ? config.excludeUnits.filter((u): u is string => typeof u === 'string').map(u => u.trim())
+      : [],
+    ignoreBuildings: Array.isArray(config.ignoreBuildings)
+      ? config.ignoreBuildings.filter((b): b is string => typeof b === 'string').map(b => b.trim()).filter(b => b !== '')
       : [],
     matter: bool(config.matter, false),
     wifiSignal: bool(config.wifiSignal, false),
