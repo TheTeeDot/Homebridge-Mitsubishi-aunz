@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as c from '../dist/melview/capabilities.js';
+import { wifiPercent } from '../dist/melview/capabilities.js';
 import { joinCommands, power, mode, temperature, fanSpeed, zone } from '../dist/melview/commands.js';
 
 test('fan codes follow the unit fanstage', () => {
@@ -63,4 +64,17 @@ test('temperatures that are not numbers are ignored', () => {
 test('commands merge per key with power first', () => {
   assert.equal(joinCommands([temperature(20), mode(1), temperature(21.5), power(true)]), 'PW1,MD1,TS21.5');
   assert.equal(joinCommands([fanSpeed(3), zone(2, true), zone(3, false)]), 'FS3,Z21,Z30');
+});
+
+test('Wi-Fi signal maps dBm to a percentage', () => {
+  assert.equal(wifiPercent('-30'), 100);
+  assert.equal(wifiPercent(-90), 0);
+  assert.equal(wifiPercent('-60'), 50);
+  assert.equal(wifiPercent(-120), 0);
+  assert.equal(wifiPercent(-10), 100);
+  assert.equal(wifiPercent('75'), 75);
+  assert.equal(wifiPercent('250'), undefined);
+  assert.equal(wifiPercent(''), undefined);
+  assert.equal(wifiPercent(undefined), undefined);
+  assert.equal(wifiPercent({}), undefined);
 });

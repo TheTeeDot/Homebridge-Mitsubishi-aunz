@@ -15,5 +15,6 @@ First version, written for Homebridge 2.
 - Hidden ducted zones are left out.
 - Optional vane position switches, grouped on their own accessory per unit.
 - No Response on lost connection; optional Defrost and Fault contact sensors.
+- Optional Wi-Fi signal shown as a battery level, with a low-battery alert below a set level.
 
 See [docs/review-issues.md](docs/review-issues.md) for the issues this fixes compared with earlier Melview plugins.

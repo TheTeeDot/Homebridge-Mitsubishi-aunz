@@ -119,6 +119,21 @@
         "type": "boolean",
         "default": false
       },
+      "wifiSignal": {
+        "title": "Wi-Fi signal as a battery level",
+        "description": "Shows each adapter's Wi-Fi signal strength as a battery percentage (HomeKit has no signal reading), with a low-battery alert when the signal is weak. HomeKit mode only.",
+        "type": "boolean",
+        "default": false
+      },
+      "wifiLowPercent": {
+        "title": "Weak signal alert below (%)",
+        "description": "The battery level below which Home shows a low-battery alert.",
+        "type": "integer",
+        "default": 30,
+        "minimum": 0,
+        "maximum": 100,
+        "condition": { "functionBody": "return model.wifiSignal === true;" }
+      },
       "vanePositions": {
         "title": "Vane position switches",
         "description": "For units with adjustable vanes: separate switches for Vane Auto, Vane 1 (top) to Vane 5 (bottom) and Vane Swing. They act like radio buttons.",
@@ -144,7 +159,9 @@
         "outdoorTemperature",
         "zones",
         "defrostSensor",
-        "faultSensor"
+        "faultSensor",
+        "wifiSignal",
+        "wifiLowPercent"
       ]
     },
     {

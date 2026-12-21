@@ -178,3 +178,20 @@ export function hasFault(state: MelviewState | undefined): boolean {
 export function isDefrosting(state: MelviewState | undefined): boolean {
   return !!state?.power && !!state.standby && (state.setmode === Mode.HEAT || state.setmode === Mode.AUTO);
 }
+
+/**
+ * Wi-Fi signal as a percentage. Melview's unit list reports it in its `wifi`
+ * field; the app describes it in dBm (about -30 is good, -90 poor), so negative
+ * values are read as dBm and 0-100 as a percentage already.
+ */
+export function wifiPercent(raw: unknown): number | undefined {
+  const n = typeof raw === 'number' ? raw : parseFloat(String(raw ?? ''));
+  if (!Number.isFinite(n)) {
+    return undefined;
+  }
+  if (n < 0) {
+    const dbm = Math.min(-30, Math.max(-90, n));
+    return Math.round(((dbm + 90) / 60) * 100);
+  }
+  return n <= 100 ? Math.round(n) : undefined;
+}

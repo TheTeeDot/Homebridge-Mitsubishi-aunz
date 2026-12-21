@@ -49,6 +49,8 @@ Use the Homebridge UI, or add this to `config.json`:
 | `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. |
 | `defrostSensor` | `false` | Contact sensor, Open during defrost or pre-heat. |
 | `faultSensor` | `false` | Contact sensor, Open while the unit reports a fault or can't be reached. |
+| `wifiSignal` | `false` | Shows the adapter's Wi-Fi signal as a battery level, from -90 dBm (0%) to -30 dBm (100%), refreshed every 10 minutes. HomeKit mode only. |
+| `wifiLowPercent` | `30` | Below this level Home shows a low-battery alert, so you hear about a weak signal. |
 | `zones` | `true` | One switch per zone on ducted units. |
 | `excludeUnits` | `[]` | Melview unit IDs to leave out. |
 

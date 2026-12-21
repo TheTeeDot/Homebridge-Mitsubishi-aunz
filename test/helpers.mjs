@@ -29,6 +29,7 @@ export class FakeMelview {
     this.sessionDead = false;
     this.failCommands = false;
     this.localReachable = true;
+    this.wifi = '-60';
     this.fetch = this.fetch.bind(this);
   }
 
@@ -61,7 +62,7 @@ export class FakeMelview {
       case 'energyreport.aspx':
         return this.json({ energy: this.energy ?? [], timezone: 'New Zealand Standard Time', offset: 720 });
       case 'rooms.aspx':
-        return this.json([{ buildingid: '1', building: 'Home', units: [{ unitid: '123', room: 'Lounge' }] }]);
+        return this.json([{ buildingid: '1', building: 'Home', units: [{ unitid: '123', room: 'Lounge', wifi: this.wifi }] }]);
       case 'unitcapabilities.aspx':
         return this.json(this.caps);
       case 'unitcommand.aspx':

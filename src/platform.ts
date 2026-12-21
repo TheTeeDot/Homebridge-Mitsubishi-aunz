@@ -14,6 +14,8 @@ import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 const DISCOVERY_RETRY_MIN_MS = 30_000;
 const DISCOVERY_RETRY_MAX_MS = 15 * 60_000;
 const CAPABILITY_REFRESH_MS = 6 * 60 * 60_000;
+/** How often to re-read the unit list, which carries each unit's Wi-Fi signal. */
+const ROOMS_REFRESH_MS = 10 * 60_000;
 
 interface UnitHandler {
   readonly unit: MelviewUnit;
@@ -35,6 +37,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   private retryTimer?: NodeJS.Timeout;
   private retryDelay = DISCOVERY_RETRY_MIN_MS;
   private lastCapabilityRefresh = 0;
+  private lastRoomsRefresh = 0;
+  private readonly wifiByUnit = new Map<string, unknown>();
   private stopped = false;
 
   constructor(
@@ -88,6 +92,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       const seenMatter = new Set<string>();
       for (const building of buildings) {
         for (const room of building.units ?? []) {
+          this.wifiByUnit.set(String(room.unitid), room.wifi);
           if (!isSafeId(room.unitid)) {
             this.log.warn('Skipping a unit with an unexpected id from Melview');
             continue;
@@ -129,6 +134,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       }
       this.retryDelay = DISCOVERY_RETRY_MIN_MS;
       this.lastCapabilityRefresh = Date.now();
+      this.lastRoomsRefresh = Date.now();
+      this.applyWifi();
       this.schedulePoll();
     } catch (e) {
       const delay = e instanceof MelviewAuthError ? DISCOVERY_RETRY_MAX_MS : this.retryDelay;
@@ -209,7 +216,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       `fan speeds ${c.fanstage ?? '?'}, auto fan ${yes(c.hasautofan)}, auto mode ${c.hasautomode === 0 ? 'no' : 'yes'}, ` +
       `dry ${c.hasdrymode === 0 ? 'no' : 'yes'}, cool only ${yes(c.hascoolonly)}, half degrees ${yes(c.halfdeg)}, ` +
       `swing ${yes(c.hasswing)}, horizontal vane ${yes(c.hasairdirh)}, outdoor temp ${yes(c.hasoutdoortemp)}, ` +
-      `energy monitoring ${yes(c.hasenergy)}, zones ${unit.state?.zones?.length ?? 0}`);
+      `energy monitoring ${yes(c.hasenergy)}, zones ${unit.state?.zones?.length ?? 0}, ` +
+      `Wi-Fi signal ${JSON.stringify(this.wifiByUnit.get(unit.id) ?? null).slice(0, 20)}`);
   }
 
   /** Matter mode: publish the unit as a Matter air conditioner. Returns its Matter UUID. */
@@ -261,7 +269,30 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   }
 
   /** Poll units one after another, so a large account doesn't burst requests at Melview. */
+  private applyWifi(): void {
+    for (const handler of this.handlers.values()) {
+      handler.unit.setWifi(this.wifiByUnit.get(handler.unit.id));
+    }
+  }
+
+  private async refreshRooms(): Promise<void> {
+    try {
+      for (const building of await this.client!.buildings()) {
+        for (const room of building.units ?? []) {
+          this.wifiByUnit.set(String(room.unitid), room.wifi);
+        }
+      }
+      this.applyWifi();
+    } catch (e) {
+      this.log.debug(`Could not refresh the unit list: ${String(e)}`);
+    }
+    this.lastRoomsRefresh = Date.now();
+  }
+
   private async pollAll(): Promise<void> {
+    if (this.settings.wifiSignal && Date.now() - this.lastRoomsRefresh > ROOMS_REFRESH_MS) {
+      await this.refreshRooms();
+    }
     const refreshCaps = Date.now() - this.lastCapabilityRefresh > CAPABILITY_REFRESH_MS;
     for (const handler of this.handlers.values()) {
       if (this.stopped) {

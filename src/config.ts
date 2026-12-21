@@ -15,6 +15,8 @@ export interface PluginConfig {
   zones: boolean;
   excludeUnits: string[];
   matter: boolean;
+  wifiSignal: boolean;
+  wifiLowPercent: number;
   defrostSensor: boolean;
   faultSensor: boolean;
   matterAutoMode: boolean;
@@ -42,6 +44,8 @@ export function readConfig(config: PlatformConfig): PluginConfig {
       ? config.excludeUnits.filter((u): u is string => typeof u === 'string').map(u => u.trim())
       : [],
     matter: bool(config.matter, false),
+    wifiSignal: bool(config.wifiSignal, false),
+    wifiLowPercent: Number.isFinite(Number(config.wifiLowPercent)) ? Math.min(100, Math.max(0, Number(config.wifiLowPercent))) : 30,
     defrostSensor: bool(config.defrostSensor, false),
     faultSensor: bool(config.faultSensor, false),
     matterAutoMode: bool(config.matterAutoMode, false),

@@ -29,6 +29,8 @@ export class MelviewUnit extends EventEmitter {
   caps: MelviewCapabilities = {};
   state?: MelviewState;
   online = false;
+  /** Raw `wifi` value from Melview's unit list. */
+  wifi?: unknown;
   private pending: Command[] = [];
   private waiters: Waiter[] = [];
   private timer?: NodeJS.Timeout;
@@ -178,6 +180,14 @@ export class MelviewUnit extends EventEmitter {
       this.log.debug(`${this.name}: could not re-check local address: ${String(e)}`);
     }
     this.log.debug(`${this.name}: adapter not reachable on the LAN; it will collect the command from Melview`);
+  }
+
+  /** Update the Wi-Fi reading from the unit list. */
+  setWifi(raw: unknown): void {
+    if (raw !== this.wifi) {
+      this.wifi = raw;
+      this.emit('update');
+    }
   }
 
   /** Cancel queued work on shutdown. */

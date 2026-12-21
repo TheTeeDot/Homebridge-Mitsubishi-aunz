@@ -2,6 +2,7 @@ import { Characteristic, PlatformAccessory, Service, WithUUID } from 'homebridge
 
 import {
   canSwingHorizontal, canSwingVertical, currentActivity, isDefrosting, FAN_AUTO, fanCodeToPercent, fanSpeedCodes, hasAutoFan, hasFault,
+  wifiPercent,
   normaliseTemperature, parseTemperature, percentToFanCode, rotationStep, supportedModes, temperatureRange, temperatureStep,
   VANE_H_MIDDLE, VANE_H_SWING, VANE_V_SWING, verticalSwingOffCode,
 } from './melview/capabilities.js';
@@ -22,6 +23,7 @@ export class MelviewAccessory {
   private readonly heaterCooler: Service;
   private readonly switches = new Map<string, { service: Service; get: () => boolean }>();
   private outdoor?: Service;
+  private wifiService?: Service;
   private readonly alerts = new Map<string, { service: Service; get: () => boolean }>();
   /** Mode HomeKit last asked for, so a threshold sent in the same tap is checked against it. */
   private targetMode?: HvacMode;
@@ -156,6 +158,16 @@ export class MelviewAccessory {
     this.alertSensor('defrost', 'Defrost', settings.defrostSensor && supportedModes(caps).heat, () => isDefrosting(this.unit.state));
     this.alertSensor('fault', 'Fault', settings.faultSensor, () => this.faulted());
 
+    // ---- Wi-Fi signal, shown as a battery level since HomeKit has no signal characteristic ----
+    if (settings.wifiSignal) {
+      const b = this.wifiService = this.service(S.Battery, 'wifi', `${unit.name} Wi-Fi`);
+      b.getCharacteristic(C.ChargingState).updateValue(C.ChargingState.NOT_CHARGEABLE);
+      b.getCharacteristic(C.BatteryLevel).onGet(() => wifiPercent(this.unit.wifi) ?? 0);
+      b.getCharacteristic(C.StatusLowBattery).onGet(() => this.wifiLow());
+    } else {
+      this.removeService(S.Battery, 'wifi');
+    }
+
     // ---- Outdoor temperature ----
     if (settings.outdoorTemperature && caps.hasoutdoortemp === 1) {
       this.outdoor = this.service(S.TemperatureSensor, 'outdoor', `${unit.name} outdoor`);
@@ -208,6 +220,14 @@ export class MelviewAccessory {
       .onGet(this.whenOnline(() => get()))
       .onSet(v => this.run(set(!!v)));
     this.switches.set(subtype, { service, get });
+  }
+
+  private wifiLow(): number {
+    const C = this.platform.Characteristic;
+    const pct = wifiPercent(this.unit.wifi);
+    return pct !== undefined && pct < this.platform.settings.wifiLowPercent
+      ? C.StatusLowBattery.BATTERY_LEVEL_LOW
+      : C.StatusLowBattery.BATTERY_LEVEL_NORMAL;
   }
 
   private alertSensor(subtype: string, label: string, enabled: boolean, get: () => boolean) {
@@ -382,6 +402,13 @@ export class MelviewAccessory {
     const s = this.unit.state;
     const hc = this.heaterCooler;
     hc.updateCharacteristic(C.StatusFault, this.faulted() ? C.StatusFault.GENERAL_FAULT : C.StatusFault.NO_FAULT);
+    if (this.wifiService) {
+      const pct = wifiPercent(this.unit.wifi);
+      if (pct !== undefined) {
+        this.wifiService.updateCharacteristic(C.BatteryLevel, pct);
+      }
+      this.wifiService.updateCharacteristic(C.StatusLowBattery, this.wifiLow());
+    }
     for (const { service, get } of this.alerts.values()) {
       service.updateCharacteristic(C.ContactSensorState,
         get() ? C.ContactSensorState.CONTACT_NOT_DETECTED : C.ContactSensorState.CONTACT_DETECTED);
