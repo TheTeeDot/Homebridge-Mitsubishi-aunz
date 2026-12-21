@@ -3,6 +3,11 @@ name: Publish to npm
 # Run by hand from the Actions tab, or by publishing a GitHub release.
 on:
   workflow_dispatch:
+    inputs:
+      backfill:
+        description: Also create GitHub releases for earlier versions in CHANGELOG.md that don't have one
+        type: boolean
+        default: false
   release:
     types: [published]
 
@@ -17,16 +22,20 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # create the GitHub release
       id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
       # Trusted publishing (OIDC, no token) needs npm 11.5.1 or newer.
       - run: npm install -g npm@latest
+      - name: Check CHANGELOG.md has notes for this version
+        run: node scripts/changelog-notes.mjs > "$RUNNER_TEMP/notes.md" && cat "$RUNNER_TEMP/notes.md"
       - run: npm ci
       - run: npm run lint
       - run: npm test
@@ -35,16 +44,43 @@ jobs:
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           if npm view "$name@$version" version >/dev/null 2>&1; then
             echo "$name@$version is already published; nothing to do."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.check.outputs.skip != 'true'
+        name: Publish
         # Uses npm trusted publishing when it is set up for this repo and workflow;
         # otherwise falls back to the NPM_TOKEN secret, if there is one.
-        run: |
-          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then echo "::warning::No GitHub OIDC token available"; fi
-          npm --version
-          npm publish --provenance --access public --loglevel verbose
+        run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Create the GitHub release with the changelog notes
+        if: github.event_name != 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists."
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
+      - name: Backfill releases for earlier versions
+        if: inputs.backfill
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          # Newest first. Each earlier version's release points at the last commit
+          # before package.json moved on to the next version.
+          next=""
+          for v in $(grep -oE '^## \[?v?[0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+'); do
+            bump=$(git log --format=%H -G"\"version\": \"$v\"" -- package.json | tail -1)
+            if [ "$v" != "$VERSION" ] && [ -n "$next" ] && ! gh release view "v$v" >/dev/null 2>&1; then
+              node scripts/changelog-notes.mjs "$v" > "$RUNNER_TEMP/notes-$v.md"
+              gh release create "v$v" --target "$(git rev-parse "$next^")" --title "v$v" --notes-file "$RUNNER_TEMP/notes-$v.md" --latest=false
+            fi
+            next="$bump"
+          done

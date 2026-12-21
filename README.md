@@ -112,3 +112,10 @@ Built from scratch for Homebridge 2. The Melview protocol details come from
 [lennyby93/node-mmcontrol](https://github.com/lennyby93/node-mmcontrol).
 
 Licensed under Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Not affiliated with Mitsubishi Electric.
+
+## Releasing
+
+1. Add a `## x.y.z (date)` section at the top of [CHANGELOG.md](CHANGELOG.md) and set the same version in `package.json`.
+2. Push to `main`, then run **Actions → Publish to npm → Run workflow**.
+
+The workflow stops if CHANGELOG.md has no notes for the version. It publishes to npm with provenance and creates a GitHub release with those notes, which is what the Homebridge UI shows as release notes.
