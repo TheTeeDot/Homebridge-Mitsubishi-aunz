@@ -134,7 +134,8 @@ export class MelviewAccessory {
       () => this.unit.state?.airdirh === VANE_H_SWING,
       on => this.unit.send(cmd.vaneHorizontal(on ? VANE_H_SWING : VANE_H_MIDDLE)));
 
-    const zones = settings.zones ? this.unit.state?.zones ?? [] : [];
+    const hidden = new Set((caps.zones ?? []).filter(z => z.display === 0).map(z => String(z.zoneid)));
+    const zones = settings.zones ? (this.unit.state?.zones ?? []).filter(z => !hidden.has(String(z.zoneid))) : [];
     for (const z of zones) {
       const id = String(z.zoneid);
       this.optionalSwitch(`zone-${id}`, `${z.name} zone`, true,

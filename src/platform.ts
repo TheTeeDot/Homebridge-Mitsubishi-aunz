@@ -121,7 +121,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       this.schedulePoll();
     } catch (e) {
       const delay = e instanceof MelviewAuthError ? DISCOVERY_RETRY_MAX_MS : this.retryDelay;
-      this.log.error(`Could not load units from Melview: ${e instanceof Error ? e.message : String(e)}. ` +
+      this.log.error(`Could not set up units: ${e instanceof Error ? e.message : String(e)}. ` +
         `Trying again in ${Math.round(delay / 60_000 * 10) / 10} min.`);
       this.retryDelay = Math.min(DISCOVERY_RETRY_MAX_MS, this.retryDelay * 2);
       this.retryTimer = setTimeout(() => void this.discover(), delay);
@@ -191,7 +191,12 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     const cached = this.cachedMatter.get(accessory.uuid);
     this.log.info(`${cached ? 'Restoring' : 'Adding'} ${room} (${unitId}) as a Matter air conditioner` +
       (unit.caps.hasenergy === 1 && this.settings.energy ? ' with energy reporting' : ''));
-    await accessory.register(cached?.context as Record<string, unknown> | undefined);
+    try {
+      await accessory.register(cached?.context as Record<string, unknown> | undefined);
+    } catch (e) {
+      accessory.dispose();
+      throw new Error(`could not publish ${room} over Matter (${e instanceof Error ? e.message : String(e)})`);
+    }
     this.handlers.set(accessory.uuid, accessory);
     this.cachedMatter.set(accessory.uuid, { UUID: accessory.uuid, displayName: room } as MatterAccessory);
     // The HomeKit tile would duplicate the Matter one.

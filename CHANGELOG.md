@@ -10,5 +10,8 @@ First version, written for Homebridge 2.
 - Changes from the remote or the Wi-Fi Control app are pushed to HomeKit.
 - Commands are also sent to the adapter on the LAN, and its address is looked up again if it moves.
 - No runtime dependencies.
+- Optional Matter mode: units published as Matter air conditioners, with an energy reading for Apple Home's Energy view.
+- Logs each unit's capabilities at startup.
+- Hidden ducted zones are left out.
 
 See [docs/review-issues.md](docs/review-issues.md) for the issues this fixes compared with earlier Melview plugins.

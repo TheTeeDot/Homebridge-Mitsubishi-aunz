@@ -141,3 +141,13 @@ test('missing credentials log an error and do nothing', () => {
   new MelviewPlatform(log, {}, api);
   assert.ok(log.lines.some(l => l.startsWith('error')));
 });
+
+test('ducted zones become switches, leaving out hidden ones', async () => {
+  fake.caps.zones = [{ zoneid: 1, name: 'Lounge', status: 1, display: 1 }, { zoneid: 3, name: 'Zone 3', status: 0, display: 0 }];
+  fake.state.zones = [{ zoneid: 1, name: 'Lounge', status: 1 }, { zoneid: 3, name: 'Zone 3', status: 0 }];
+  const { accessory } = await launch();
+  assert.ok(accessory.getServiceById(S().Switch, 'zone-1'));
+  assert.equal(accessory.getServiceById(S().Switch, 'zone-3'), undefined);
+  await accessory.getServiceById(S().Switch, 'zone-1').getCharacteristic(C().On).handleSetRequest(false);
+  assert.deepEqual(fake.commands(), ['Z10']);
+});

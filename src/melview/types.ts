@@ -54,6 +54,8 @@ export interface MelviewCapabilities {
   hasoutdoortemp?: number;
   hasenergy?: number;
   max?: Record<string, MelviewRange>;
+  /** Ducted units: zones with `display` 0 are hidden in the app. */
+  zones?: (MelviewZone & { display?: number })[];
 }
 
 export interface MelviewZone {
