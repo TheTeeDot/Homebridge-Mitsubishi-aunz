@@ -3,6 +3,7 @@
 ## 0.3.0 (2026-12-22)
 
 - New `outdoorAccessory` setting: the outdoor temperature can be its own accessory (`<Unit> Outdoor`), so it can go in a different room, such as Outdoors, from the air conditioner. Off by default. Turning it on moves the sensor out of the air conditioner; turning it off moves it back.
+- Note: Melview only sends the outdoor temperature once the outdoor temperature display is turned on for the unit in Mitsubishi's Wi-Fi Control app. Turn that on first, or the outdoor sensor won't appear.
 
 ## 0.2.3 (2026-12-22)
 

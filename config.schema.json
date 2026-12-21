@@ -130,7 +130,7 @@
       },
       "outdoorAccessory": {
         "title": "Outdoor temperature as its own accessory",
-        "description": "Publishes the outdoor temperature as a separate accessory, so you can put it in a different room (such as Outdoors) from the air conditioner. Needs the outdoor temperature sensor turned on.",
+        "description": "Publishes the outdoor temperature as a separate accessory, so you can put it in a different room (such as Outdoors) from the air conditioner. Needs the outdoor temperature sensor turned on, and the outdoor temperature display turned on for the unit in Mitsubishi's Wi-Fi Control app.",
         "type": "boolean",
         "default": false,
         "condition": { "functionBody": "return model.outdoorTemperature === true;" }
