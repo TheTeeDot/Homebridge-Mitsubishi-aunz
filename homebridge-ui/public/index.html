@@ -1,0 +1,98 @@
+<div id="melview-picker" class="card card-body mb-3">
+  <h5 class="card-title">Buildings and units</h5>
+  <p class="card-text small">
+    Untick a building or unit to leave it out of HomeKit. Enter and save your login below first.
+  </p>
+  <div>
+    <button type="button" class="btn btn-primary" id="melview-load">Load from Melview</button>
+  </div>
+  <div id="melview-list" class="mt-3"></div>
+</div>
+
+<script>
+  (() => {
+    const list = document.getElementById('melview-list');
+    const button = document.getElementById('melview-load');
+
+    async function currentConfig() {
+      const blocks = await homebridge.getPluginConfig();
+      return blocks[0] ?? { platform: 'MitsubishiAUNZMelview' };
+    }
+
+    function checkbox(label, checked, onChange, indent) {
+      const row = document.createElement('div');
+      row.className = 'form-check' + (indent ? ' ms-4 ml-4' : '');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.className = 'form-check-input';
+      input.checked = checked;
+      input.id = 'melview-' + Math.random().toString(36).slice(2);
+      input.addEventListener('change', () => onChange(input.checked));
+      const text = document.createElement('label');
+      text.className = 'form-check-label';
+      text.htmlFor = input.id;
+      text.textContent = label; // names come from the cloud: never parsed as HTML
+      row.append(input, text);
+      return { row, input };
+    }
+
+    async function setListed(key, id, included, name) {
+      const config = await currentConfig();
+      const values = new Set(Array.isArray(config[key]) ? config[key].map(String) : []);
+      if (included) {
+        values.delete(id);
+        // A building can also be ignored by name.
+        for (const v of [...values]) {
+          if (name && v.trim().toLowerCase() === name.toLowerCase()) {
+            values.delete(v);
+          }
+        }
+      } else {
+        values.add(id);
+      }
+      config[key] = [...values];
+      await homebridge.updatePluginConfig([config]);
+    }
+
+    async function load() {
+      const config = await currentConfig();
+      button.disabled = true;
+      homebridge.showSpinner();
+      try {
+        const buildings = await homebridge.request('/units', { user: config.user, password: config.password });
+        const ignored = new Set((config.ignoreBuildings ?? []).map(String));
+        const excluded = new Set((config.excludeUnits ?? []).map(String));
+        list.replaceChildren();
+        if (buildings.length === 0) {
+          list.textContent = 'No buildings on this account.';
+        }
+        for (const building of buildings) {
+          const unitInputs = [];
+          const b = checkbox(`${building.name} (building ${building.id}, ${building.units.length} unit(s))`,
+            !ignored.has(building.id) && ![...ignored].some(v => v.trim().toLowerCase() === building.name.toLowerCase()),
+            async on => {
+              unitInputs.forEach(i => { i.disabled = !on; });
+              await setListed('ignoreBuildings', building.id, on, building.name);
+            });
+          list.append(b.row);
+          for (const unit of building.units) {
+            const u = checkbox(`${unit.name} (unit ${unit.id})`, !excluded.has(unit.id),
+              on => setListed('excludeUnits', unit.id, on), true);
+            u.input.disabled = !b.input.checked;
+            unitInputs.push(u.input);
+            list.append(u.row);
+          }
+        }
+        homebridge.toast.success('Untick anything to leave out, then press Save.', 'Loaded from Melview');
+      } catch (e) {
+        homebridge.toast.error(e?.message ?? String(e), 'Could not load');
+      } finally {
+        homebridge.hideSpinner();
+        button.disabled = false;
+      }
+    }
+
+    button.addEventListener('click', load);
+    homebridge.showSchemaForm();
+  })();
+</script>

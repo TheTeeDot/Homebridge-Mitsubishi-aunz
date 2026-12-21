@@ -3,6 +3,7 @@
 ## 0.4.0 (2026-12-22)
 
 - New `roomTemperatureAccessory` setting: the temperature the unit measures can also be its own temperature sensor (`<Unit> Temperature`), so you can put it in any room and use it in automations. Off by default.
+- The plugin settings page has a **Load from Melview** button that lists your buildings and units with tick boxes, so you can leave any out without typing IDs. This adds the plugin's first runtime dependency, Homebridge's own `@homebridge/plugin-ui-utils`.
 
 ## 0.3.0 (2026-12-22)
 

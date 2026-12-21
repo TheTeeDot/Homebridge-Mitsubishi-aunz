@@ -7,7 +7,7 @@ Control Mitsubishi Electric air conditioners and heat pumps from Apple HomeKit t
 This plugin is **not** for the European/US MELCloud or MELCloud Home services.
 
 - Homebridge 1.8 or 2.x, Node.js 22.12+, 24 or 26 (Homebridge 2.6 itself needs Node 22.20+)
-- No runtime dependencies: it uses Node's built-in `fetch`
+- One small runtime dependency (Homebridge's `@homebridge/plugin-ui-utils`, for the settings page); the plugin itself uses Node's built-in `fetch`
 
 ## What you get
 
@@ -54,6 +54,7 @@ Use the Homebridge UI, or add this to `config.json`:
 | `wifiSignal` | `false` | Shows the adapter's Wi-Fi signal as a battery level, as a percentage of full signal (Melview reports bars: 1 bar is 25%, 4 bars 100%), refreshed every 10 minutes. HomeKit mode only. |
 | `wifiLowPercent` | `30` | Below this level Home shows a low-battery alert, so you hear about a weak signal. |
 | `zones` | `true` | One switch per zone on ducted units. |
+| *(settings page)* | | **Load from Melview** lists your buildings and units with tick boxes. Unticking one adds it to `ignoreBuildings` or `excludeUnits`. |
 | `ignoreBuildings` | `[]` | Building IDs or names to leave out, for example `["12345", "Beach House"]`. Names ignore upper/lower case. Units already added from those buildings are removed. |
 | `excludeUnits` | `[]` | Melview unit IDs to leave out. |
 

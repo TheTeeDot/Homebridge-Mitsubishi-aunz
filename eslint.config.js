@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'test/**', 'scripts/**'],
+    ignores: ['dist/**', 'test/**', 'scripts/**', 'homebridge-ui/**'],
   },
   {
     rules: {

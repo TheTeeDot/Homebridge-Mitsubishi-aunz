@@ -2,6 +2,7 @@
   "pluginAlias": "MitsubishiAUNZMelview",
   "pluginType": "platform",
   "singular": true,
+  "customUi": true,
   "headerDisplay": "Uses the Mitsubishi Electric **Wi-Fi Control** (Melview) cloud for Australia and New Zealand. Sign in with the same email and password you use in the Wi-Fi Control app.",
   "footerDisplay": "Units are found automatically. Features a unit doesn't support are left out even if switched on here.",
   "schema": {
@@ -207,18 +208,8 @@
         "pollInterval",
         "localControl",
         {
-          "key": "ignoreBuildings",
-          "type": "array",
-          "items": [
-            "ignoreBuildings[]"
-          ]
-        },
-        {
-          "key": "excludeUnits",
-          "type": "array",
-          "items": [
-            "excludeUnits[]"
-          ]
+          "type": "help",
+          "helpvalue": "Pick which buildings and units to include with <b>Load from Melview</b> at the top of this page."
         }
       ]
     }
