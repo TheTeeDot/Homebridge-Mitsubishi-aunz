@@ -118,6 +118,12 @@
         "description": "A contact sensor that reads Open while the unit reports a fault or can't be reached.",
         "type": "boolean",
         "default": false
+      },
+      "vanePositions": {
+        "title": "Vane position switches",
+        "description": "For units with adjustable vanes: separate switches for Vane Auto, Vane 1 (top) to Vane 5 (bottom) and Vane Swing. They act like radio buttons.",
+        "type": "boolean",
+        "default": false
       }
     }
   },
@@ -130,6 +136,7 @@
       "expandable": true,
       "items": [
         "swing",
+        "vanePositions",
         "horizontalSwing",
         "dryModeSwitch",
         "fanModeSwitch",

@@ -13,5 +13,7 @@ First version, written for Homebridge 2.
 - Optional Matter mode: units published as Matter air conditioners, with an energy reading for Apple Home's Energy view.
 - Logs each unit's capabilities at startup.
 - Hidden ducted zones are left out.
+- Optional vane position switches, grouped on their own accessory per unit.
+- No Response on lost connection; optional Defrost and Fault contact sensors.
 
 See [docs/review-issues.md](docs/review-issues.md) for the issues this fixes compared with earlier Melview plugins.

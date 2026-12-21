@@ -43,6 +43,7 @@ Use the Homebridge UI, or add this to `config.json`:
 | `localControl` | `true` | Also push each command to the adapter on your LAN for a faster response. |
 | `swing` | `true` | Show Oscillate on units with `hasswing`. |
 | `horizontalSwing` | `false` | Horizontal swing switch on units with `hasairdirh`. |
+| `vanePositions` | `false` | On units with adjustable vanes (`hasairdir`): a separate accessory with switches for Vane Auto, Vane 1 (top) to Vane 5 (bottom) and Vane Swing. They act like radio buttons and follow the remote. HomeKit mode only. |
 | `dryModeSwitch` / `fanModeSwitch` | `false` | Switches that put the unit in Dry or Fan-only mode. Turning the switch off turns the unit off. |
 | `autoFanSwitch` | `false` | Switch for automatic fan speed on units with `hasautofan`. |
 | `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. |

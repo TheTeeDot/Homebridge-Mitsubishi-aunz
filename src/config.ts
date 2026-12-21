@@ -7,6 +7,7 @@ export interface PluginConfig {
   localControl: boolean;
   swing: boolean;
   horizontalSwing: boolean;
+  vanePositions: boolean;
   dryModeSwitch: boolean;
   fanModeSwitch: boolean;
   autoFanSwitch: boolean;
@@ -31,6 +32,7 @@ export function readConfig(config: PlatformConfig): PluginConfig {
     localControl: bool(config.localControl, true),
     swing: bool(config.swing, true),
     horizontalSwing: bool(config.horizontalSwing, false),
+    vanePositions: bool(config.vanePositions, false),
     dryModeSwitch: bool(config.dryModeSwitch, false),
     fanModeSwitch: bool(config.fanModeSwitch, false),
     autoFanSwitch: bool(config.autoFanSwitch, false),

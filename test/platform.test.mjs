@@ -203,3 +203,35 @@ test('zone ids that could inject commands are ignored', async () => {
   const zones = accessory.services.filter(s => s.subtype?.startsWith('zone-')).map(s => s.subtype);
   assert.deepEqual(zones, ['zone-2']);
 });
+
+test('vane switches are a separate accessory, radio-style, only when switched on', async () => {
+  const { platform } = await launch({ vanePositions: true });
+  const vane = api.registered.find(a => a.displayName === 'Lounge Vane');
+  assert.ok(vane, 'separate vane accessory');
+  const ids = vane.services.filter(s => s.subtype).map(s => s.subtype);
+  assert.deepEqual(ids, ['vane-auto', 'vane-1', 'vane-2', 'vane-3', 'vane-4', 'vane-5', 'vane-swing']);
+  const sw = id => vane.getServiceById(S().Switch, id).getCharacteristic(C().On);
+  assert.equal(sw('vane-auto').value, true, 'AV0 reported');
+  await sw('vane-3').handleSetRequest(true);
+  assert.equal(sw('vane-3').value, true);
+  assert.equal(sw('vane-auto').value, false);
+  await sw('vane-3').handleSetRequest(false);
+  assert.deepEqual(fake.commands(), ['AV3', 'AV0']);
+  fake.state.airdir = 7;
+  await [...platform['handlers'].values()][0].unit.poll(true);
+  assert.equal(sw('vane-swing').value, true, 'follows the remote');
+});
+
+test('no vane accessory without the setting or without vanes', async () => {
+  await launch();
+  assert.equal(api.registered.length, 1);
+  api.emit('shutdown');
+  api.registered = [];
+  fake.caps.hasairdir = 0;
+  const log = capturingLog();
+  new MelviewPlatform(log, { user: 'a', password: 'b', vanePositions: true }, api);
+  api.emit('didFinishLaunching');
+  for (let i = 0; i < 50 && api.registered.length === 0; i++) await sleep(10);
+  assert.equal(api.registered.length, 1);
+  assert.ok(log.lines.some(l => /no adjustable vanes/.test(l)));
+});

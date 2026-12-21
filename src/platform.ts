@@ -4,6 +4,7 @@ import {
 
 import { MelviewAccessory } from './accessory.js';
 import { PluginConfig, readConfig } from './config.js';
+import { VaneAccessory } from './vaneAccessory.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
 import { MelviewAuthError, MelviewClient } from './melview/client.js';
 import { MelviewUnit } from './melview/unit.js';
@@ -27,6 +28,8 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   private readonly handlers = new Map<string, UnitHandler>();
   private readonly cachedMatter = new Map<string, MatterAccessory>();
   private matterMode = false;
+  private readonly vanes = new Map<string, VaneAccessory>();
+  private readonly vaneUuids = new Set<string>();
   private client?: MelviewClient;
   private pollTimer?: NodeJS.Timeout;
   private retryTimer?: NodeJS.Timeout;
@@ -104,12 +107,14 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
         }
       }
       // Only prune once Melview has given us a full list.
-      const stale = [...this.cached.values()].filter(a => !seen.has(a.UUID));
+      const stale = [...this.cached.values()].filter(a => !seen.has(a.UUID) && !this.vaneUuids.has(a.UUID));
       if (stale.length > 0) {
         stale.forEach(a => {
           this.log.info(`Removing ${a.displayName}: no longer on the Melview account`);
           this.handlers.get(a.UUID)?.dispose();
           this.handlers.delete(a.UUID);
+          this.vanes.get(a.UUID)?.dispose();
+          this.vanes.delete(a.UUID);
           this.cached.delete(a.UUID);
         });
         this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, stale);
@@ -166,6 +171,33 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       accessory.context.caps = unit.caps;
       this.handlers.set(uuid, new MelviewAccessory(this, accessory, unit));
       this.api.updatePlatformAccessories([accessory]);
+    }
+    this.setUpVanes(unit);
+  }
+
+  /** Vane position switches live on their own accessory so they show as separate tiles. */
+  private setUpVanes(unit: MelviewUnit): void {
+    const uuid = this.api.hap.uuid.generate(`melview-vanes:${unit.id}`);
+    const cached = this.cached.get(uuid);
+    const wanted = this.settings.vanePositions && unit.caps.hasairdir === 1;
+    if (this.settings.vanePositions && !wanted) {
+      this.log.info(`${unit.name}: no adjustable vanes reported, so no vane switches`);
+    }
+    if (!wanted) {
+      return; // a cached vane accessory is pruned as stale after discovery
+    }
+    this.vaneUuids.add(uuid);
+    if (this.vanes.has(uuid)) {
+      return;
+    }
+    const accessory = cached ?? new this.api.platformAccessory(`${unit.name} Vane`, uuid, this.api.hap.Categories.SWITCH);
+    accessory.context.unitId = unit.id;
+    this.vanes.set(uuid, new VaneAccessory(this, accessory, unit));
+    if (cached) {
+      this.api.updatePlatformAccessories([accessory]);
+    } else {
+      this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
+      this.cached.set(uuid, accessory);
     }
   }
 
@@ -250,6 +282,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     this.stopped = true;
     clearTimeout(this.pollTimer);
     clearTimeout(this.retryTimer);
+    this.vanes.forEach(v => v.dispose());
     this.handlers.forEach(h => h.dispose());
   }
 }
