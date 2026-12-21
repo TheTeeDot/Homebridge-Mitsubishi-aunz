@@ -1,6 +1,6 @@
 # homebridge-mitsubishi-melview-aunz
 
-[![Build and test](https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz/actions/workflows/build.yml/badge.svg)](https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz/actions/workflows/build.yml)
+[![Build and test](https://github.com/TheTeeDot/Homebridge-Mitsubishi-melview-aunz/actions/workflows/build.yml/badge.svg)](https://github.com/TheTeeDot/Homebridge-Mitsubishi-melview-aunz/actions/workflows/build.yml)
 
 Control Mitsubishi Electric air conditioners and heat pumps from Apple HomeKit through the **Australia / New Zealand Melview cloud** (the Mitsubishi Electric *Wi-Fi Control* app, `api.melview.net`).
 

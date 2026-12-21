@@ -5,13 +5,13 @@
   "description": "Control Mitsubishi Electric air conditioners on the AU/NZ Melview (Wi-Fi Control) cloud from Apple HomeKit.",
   "license": "Apache-2.0",
   "author": "TheTeeDot",
-  "homepage": "https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz#readme",
+  "homepage": "https://github.com/TheTeeDot/Homebridge-Mitsubishi-melview-aunz#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz.git"
+    "url": "git+https://github.com/TheTeeDot/Homebridge-Mitsubishi-melview-aunz.git"
   },
   "bugs": {
-    "url": "https://github.com/TheTeeDot/Homebridge-Mitsubishi-aunz/issues"
+    "url": "https://github.com/TheTeeDot/Homebridge-Mitsubishi-melview-aunz/issues"
   },
   "type": "module",
   "main": "dist/index.js",
