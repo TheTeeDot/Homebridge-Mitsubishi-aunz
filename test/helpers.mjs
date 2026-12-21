@@ -40,6 +40,9 @@ export class FakeMelview {
     const body = init.body && !String(url).endsWith('/smart') ? JSON.parse(init.body) : init.body;
     this.calls.push({ url: String(url), body, headers: init.headers });
     const u = String(url);
+    if (this.down) {
+      throw new TypeError('fetch failed');
+    }
     if (u.endsWith('/smart')) {
       if (!this.localReachable || !u.includes(this.caps.localip)) {
         throw new TypeError('fetch failed');

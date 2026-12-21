@@ -14,6 +14,8 @@ export interface PluginConfig {
   zones: boolean;
   excludeUnits: string[];
   matter: boolean;
+  defrostSensor: boolean;
+  faultSensor: boolean;
   matterAutoMode: boolean;
   energy: boolean;
 }
@@ -38,6 +40,8 @@ export function readConfig(config: PlatformConfig): PluginConfig {
       ? config.excludeUnits.filter((u): u is string => typeof u === 'string').map(u => u.trim())
       : [],
     matter: bool(config.matter, false),
+    defrostSensor: bool(config.defrostSensor, false),
+    faultSensor: bool(config.faultSensor, false),
     matterAutoMode: bool(config.matterAutoMode, false),
     energy: bool(config.energy, true),
   };

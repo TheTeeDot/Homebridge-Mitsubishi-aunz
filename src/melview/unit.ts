@@ -8,6 +8,8 @@ import { MelviewCapabilities, MelviewState } from './types.js';
 const COALESCE_MS = 400;
 /** Ignore polls this soon after a command, so a stale reply doesn't flip HomeKit back. */
 const POLL_QUIET_MS = 10_000;
+/** Consecutive failed polls before HomeKit shows the unit as not responding. */
+const OFFLINE_AFTER_FAILURES = 2;
 
 const STATE_KEYS: (keyof MelviewState)[] = [
   'power', 'standby', 'setmode', 'automode', 'setfan', 'settemp', 'roomtemp', 'outdoortemp',
@@ -32,6 +34,7 @@ export class MelviewUnit extends EventEmitter {
   private timer?: NodeJS.Timeout;
   private chain: Promise<void> = Promise.resolve();
   private lastCommandAt = 0;
+  private failures = 0;
 
   constructor(
     private readonly client: MelviewClient,
@@ -63,6 +66,7 @@ export class MelviewUnit extends EventEmitter {
       }
       const wasOnline = this.online;
       this.state = state;
+      this.failures = 0;
       this.online = String(state.fault).toUpperCase() !== 'COMM';
       if (!this.online && wasOnline) {
         this.log.warn(`${this.name}: the unit is not talking to Melview (COMM fault). Check the Wi-Fi adapter.`);
@@ -70,12 +74,17 @@ export class MelviewUnit extends EventEmitter {
         this.log.info(`${this.name}: connected`);
       }
     } catch (e) {
-      if (this.online) {
-        this.log.warn(`${this.name}: could not read status: ${e instanceof Error ? e.message : String(e)}`);
+      this.failures++;
+      // One failed poll is often a blip; mark the unit unreachable on the second in a row.
+      if (this.online && this.failures >= OFFLINE_AFTER_FAILURES) {
+        this.log.warn(`${this.name}: not responding: ${e instanceof Error ? e.message : String(e)}`);
+        this.online = false;
       } else {
         this.log.debug(`${this.name}: could not read status: ${String(e)}`);
+        if (!this.state) {
+          this.online = false;
+        }
       }
-      this.online = false;
     }
     this.emit('update');
   }

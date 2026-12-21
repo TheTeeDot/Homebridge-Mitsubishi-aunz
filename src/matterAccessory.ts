@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { API, Logging, MatterAccessory } from 'homebridge';
 
 import {
-  currentActivity, FAN_AUTO, fanCodeToPercent, fanSpeedCodes, hasAutoFan, normaliseTemperature, parseTemperature,
+  currentActivity, FAN_AUTO, hasFault, isDefrosting, fanCodeToPercent, fanSpeedCodes, hasAutoFan, normaliseTemperature, parseTemperature,
   percentToFanCode, supportedModes, temperatureRange,
 } from './melview/capabilities.js';
 import { MelviewClient } from './melview/client.js';
@@ -24,6 +24,10 @@ const ENERGY_POLL_MS = 15 * 60_000;
 export interface MatterOptions {
   autoMode: boolean;
   energy: boolean;
+  outdoorTemperature: boolean;
+  zones: boolean;
+  defrostSensor: boolean;
+  faultSensor: boolean;
 }
 
 const toMatterTemp = (c: number) => Math.round(c * 100);
@@ -37,11 +41,13 @@ export class MelviewMatterAccessory {
   private readonly withEnergy: boolean;
   private readonly withFan: boolean;
   private readonly autoMode: boolean;
+  private readonly options: MatterOptions;
   private ledger?: EnergyLedger;
   private energyTimer?: NodeJS.Timeout;
   private lastHvacMode: Mode.HEAT | Mode.COOL | Mode.AUTO;
   private lastManualFan?: number;
   private readonly onUpdate = () => void this.pushState();
+  private reachable = true;
 
   constructor(
     private readonly api: API,
@@ -53,6 +59,7 @@ export class MelviewMatterAccessory {
     const caps = unit.caps;
     const modes = supportedModes(caps);
     this.uuid = api.hap.uuid.generate(`melview-matter:${unit.id}`);
+    this.options = options;
     this.autoMode = options.autoMode && modes.auto;
     this.withFan = fanSpeedCodes(caps).length > 0;
     this.withEnergy = options.energy && caps.hasenergy === 1;
@@ -98,6 +105,10 @@ export class MelviewMatterAccessory {
         occupiedHeatingSetpoint: this.setpoint(Mode.HEAT),
       });
     }
+    if (caps.hasoutdoortemp === 1) {
+      thermostat.outdoorTemperature = this.outdoorTemperature();
+    }
+    thermostat.thermostatRunningState = this.runningState();
     if (this.autoMode) {
       // Melview has one setpoint, so both Matter setpoints track it with no dead band.
       thermostat.minSetpointDeadBand = 0;
@@ -123,6 +134,7 @@ export class MelviewMatterAccessory {
       UUID: this.uuid,
       displayName: this.unit.name,
       deviceType,
+      parts: this.buildParts(),
       manufacturer: 'Mitsubishi Electric',
       model: caps.modelname || caps.unittype || caps.adaptortype || 'Air conditioner',
       serialNumber: this.unit.id,
@@ -150,8 +162,82 @@ export class MelviewMatterAccessory {
     } as MatterAccessory;
   }
 
+  /** Extra endpoints: outdoor temperature, alert sensors and ducted zones. */
+  private buildParts(): NonNullable<MatterAccessory['parts']> {
+    const m = this.matter;
+    const caps = this.unit.caps;
+    const parts: NonNullable<MatterAccessory['parts']> = [];
+    if (this.options.outdoorTemperature && caps.hasoutdoortemp === 1) {
+      parts.push({
+        id: 'outdoor',
+        displayName: `${this.unit.name} outdoor`,
+        deviceType: m.deviceTypes.TemperatureSensor,
+        clusters: { temperatureMeasurement: { measuredValue: this.outdoorTemperature() } },
+      });
+    }
+    // Contact sensors: closed (stateValue true) normally, open while the condition is happening.
+    const sensor = (id: string, label: string, active: boolean) => parts.push({
+      id,
+      displayName: `${this.unit.name} ${label}`,
+      deviceType: m.deviceTypes.ContactSensor,
+      clusters: { booleanState: { stateValue: !active } },
+    });
+    if (this.options.defrostSensor && supportedModes(caps).heat) {
+      sensor('defrost', 'Defrost', isDefrosting(this.unit.state));
+    }
+    if (this.options.faultSensor) {
+      sensor('fault', 'Fault', this.faulted());
+    }
+    for (const zone of this.visibleZones()) {
+      const id = String(zone.zoneid);
+      parts.push({
+        id: `zone-${id}`,
+        displayName: `${zone.name} zone`,
+        deviceType: m.deviceTypes.OnOffOutlet,
+        clusters: { onOff: { onOff: zone.status === 1 } },
+        handlers: {
+          onOff: {
+            on: () => this.unit.send(cmd.zone(id, true)),
+            off: () => this.unit.send(cmd.zone(id, false)),
+          },
+        },
+      });
+    }
+    return parts;
+  }
+
+  private visibleZones() {
+    if (!this.options.zones) {
+      return [];
+    }
+    const hidden = new Set((this.unit.caps.zones ?? []).filter(z => z.display === 0).map(z => String(z.zoneid)));
+    return (this.unit.state?.zones ?? []).filter(z => !hidden.has(String(z.zoneid)));
+  }
+
+  private faulted(): boolean {
+    return !this.unit.online || hasFault(this.unit.state);
+  }
+
+  private outdoorTemperature(): number | null {
+    const t = parseTemperature(this.unit.state?.outdoortemp);
+    return t === undefined ? null : toMatterTemp(t);
+  }
+
+  /** Thermostat running state: heating or cooling only while the unit is actually doing it (not in defrost). */
+  private runningState(): Record<string, boolean> {
+    const s = this.unit.state;
+    const activity = s ? currentActivity(s) : 'inactive';
+    return {
+      heat: activity === 'heating',
+      cool: activity === 'cooling',
+      fan: !!s?.power && s.setmode === Mode.FAN,
+    };
+  }
+
   async register(cachedContext?: Record<string, unknown>): Promise<void> {
-    await this.matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [this.build(cachedContext)]);
+    const accessory = this.build(cachedContext);
+    this.registeredParts = new Set((accessory.parts ?? []).map(p => p.id));
+    await this.matter.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
     this.unit.on('update', this.onUpdate);
     await this.pushState();
     if (this.withEnergy) {
@@ -160,6 +246,13 @@ export class MelviewMatterAccessory {
   }
 
   // ---------- state: Melview -> Matter ----------
+
+  /** Part ids registered for this accessory. */
+  private registeredParts = new Set<string>();
+
+  private buildPartsIndex(): Set<string> {
+    return this.registeredParts;
+  }
 
   private systemMode(): number {
     const s = this.unit.state;
@@ -232,6 +325,11 @@ export class MelviewMatterAccessory {
       this.lastManualFan = s.setfan;
     }
     const m = this.matter;
+    if (this.unit.online !== this.reachable) {
+      // Bridged devices carry a "reachable" flag; Apple Home shows "No Response" while it is false.
+      this.reachable = this.unit.online;
+      await m.updateAccessoryState(this.uuid, 'bridgedDeviceBasicInformation', { reachable: this.reachable });
+    }
     await m.updateAccessoryState(this.uuid, 'onOff', { onOff: !!s.power });
     const thermostat: Record<string, unknown> = {
       systemMode: this.systemMode(),
@@ -241,7 +339,27 @@ export class MelviewMatterAccessory {
     if (supportedModes(this.unit.caps).heat) {
       thermostat.occupiedHeatingSetpoint = this.setpoint(Mode.HEAT);
     }
+    if (this.unit.caps.hasoutdoortemp === 1) {
+      thermostat.outdoorTemperature = this.outdoorTemperature();
+    }
+    thermostat.thermostatRunningState = this.runningState();
     await m.updateAccessoryState(this.uuid, 'thermostat', thermostat);
+    const parts = this.buildPartsIndex();
+    if (parts.has('outdoor')) {
+      await m.updateAccessoryState(this.uuid, 'temperatureMeasurement', { measuredValue: this.outdoorTemperature() }, 'outdoor');
+    }
+    if (parts.has('defrost')) {
+      await m.updateAccessoryState(this.uuid, 'booleanState', { stateValue: !isDefrosting(s) }, 'defrost');
+    }
+    if (parts.has('fault')) {
+      await m.updateAccessoryState(this.uuid, 'booleanState', { stateValue: !this.faulted() }, 'fault');
+    }
+    for (const zone of s.zones ?? []) {
+      const id = `zone-${zone.zoneid}`;
+      if (parts.has(id)) {
+        await m.updateAccessoryState(this.uuid, 'onOff', { onOff: zone.status === 1 }, id);
+      }
+    }
     if (this.withFan) {
       const pct = this.fanPercent();
       await m.updateAccessoryState(this.uuid, 'fanControl', { fanMode: this.fanMode(), percentSetting: pct, percentCurrent: pct });

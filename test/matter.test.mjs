@@ -27,7 +27,7 @@ beforeEach(() => {
     registerPlatformAccessories: async (_p, _n, list) => { matter.registered.push(...list); },
     unregisterPlatformAccessories: async (_p, _n, list) => { matter.unregistered.push(...list); },
     updatePlatformAccessories: async () => {},
-    updateAccessoryState: async (uuid, cluster, attrs) => { matter.updates.push({ uuid, cluster, attrs }); },
+    updateAccessoryState: async (uuid, cluster, attrs, partId) => { matter.updates.push({ uuid, cluster, attrs, partId }); },
     getAccessoryState: async () => undefined,
   };
   Object.defineProperty(api, 'matter', { value: matter, configurable: true });
@@ -103,6 +103,7 @@ test('poll updates are pushed to Matter', async () => {
   assert.equal(lastUpdate('onOff').onOff, false);
   assert.equal(lastUpdate('thermostat').systemMode, 0);
   assert.ok(matter.updates.every(u => u.uuid === acc.UUID));
+  assert.equal(lastUpdate('onOff').onOff, false);
 });
 
 test('energy reports become a cumulative mWh reading and are saved', async () => {
@@ -138,4 +139,45 @@ test('the HomeKit tile is removed when the unit moves to Matter', async () => {
   api.emit('didFinishLaunching');
   for (let i = 0; i < 100 && unregistered.length === 0; i++) await sleep(10);
   assert.deepEqual(unregistered.map(a => a.UUID), [old.UUID]);
+});
+
+test('Matter parts: outdoor temperature, defrost and fault contact sensors, zones', async () => {
+  fake.caps.zones = [{ zoneid: 1, name: 'Lounge', status: 1, display: 1 }, { zoneid: 3, name: 'Zone 3', status: 0, display: 0 }];
+  fake.state.zones = [{ zoneid: 1, name: 'Lounge', status: 1 }, { zoneid: 3, name: 'Zone 3', status: 0 }];
+  const { platform, acc } = await launch({ outdoorTemperature: true, defrostSensor: true, faultSensor: true });
+  const ids = acc.parts.map(p => p.id);
+  assert.deepEqual(ids, ['outdoor', 'defrost', 'fault', 'zone-1']);
+  assert.equal(acc.clusters.thermostat.outdoorTemperature, 900);
+  assert.equal(acc.parts[0].clusters.temperatureMeasurement.measuredValue, 900);
+  assert.equal(acc.parts[1].deviceType, deviceTypes.ContactSensor);
+  assert.equal(acc.parts[1].clusters.booleanState.stateValue, true, 'closed when not defrosting');
+  assert.deepEqual(acc.clusters.thermostat.thermostatRunningState, { heat: true, cool: false, fan: false });
+
+  await acc.parts[3].handlers.onOff.off();
+  assert.deepEqual(fake.commands(), ['Z10']);
+
+  fake.state.standby = 1;
+  fake.state.fault = 'E6';
+  fake.state.zones = [{ zoneid: 1, name: 'Lounge', status: 0 }];
+  await sleep(50);
+  matter.updates.length = 0;
+  for (const h of platform['handlers'].values()) await h.unit.poll(true);
+  await sleep(20);
+  const part = id => matter.updates.filter(u => u.partId === id).map(u => u.attrs);
+  assert.deepEqual(part('defrost').at(-1), { stateValue: false });
+  assert.deepEqual(part('fault').at(-1), { stateValue: false });
+  assert.deepEqual(part('zone-1').at(-1), { onOff: false });
+  assert.deepEqual(lastUpdate('thermostat').thermostatRunningState, { heat: false, cool: false, fan: false }, 'idle in defrost');
+});
+
+test('Matter marks the unit unreachable when it loses its connection', async () => {
+  const { platform } = await launch();
+  fake.state.fault = 'COMM';
+  await [...platform['handlers'].values()][0].unit.poll(true);
+  await sleep(20);
+  assert.deepEqual(lastUpdate('bridgedDeviceBasicInformation'), { reachable: false });
+  fake.state.fault = '';
+  await [...platform['handlers'].values()][0].unit.poll(true);
+  await sleep(20);
+  assert.deepEqual(lastUpdate('bridgedDeviceBasicInformation'), { reachable: true });
 });

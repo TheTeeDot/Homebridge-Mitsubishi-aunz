@@ -169,3 +169,8 @@ export function hasFault(state: MelviewState | undefined): boolean {
   const fault = String(state?.fault ?? '').trim().toLowerCase();
   return fault !== '' && fault !== '0' && fault !== 'ok' && fault !== 'none';
 }
+
+/** Pre-heat or defrost: the unit is in a heating mode but holding off while it warms up or defrosts. */
+export function isDefrosting(state: MelviewState | undefined): boolean {
+  return !!state?.power && !!state.standby && (state.setmode === Mode.HEAT || state.setmode === Mode.AUTO);
+}

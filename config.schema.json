@@ -106,6 +106,18 @@
         "condition": {
           "functionBody": "return model.matter === true;"
         }
+      },
+      "defrostSensor": {
+        "title": "Defrost sensor",
+        "description": "A contact sensor that reads Open while the unit is defrosting or pre-heating, for notifications and automations.",
+        "type": "boolean",
+        "default": false
+      },
+      "faultSensor": {
+        "title": "Fault sensor",
+        "description": "A contact sensor that reads Open while the unit reports a fault or can't be reached.",
+        "type": "boolean",
+        "default": false
       }
     }
   },
@@ -123,7 +135,9 @@
         "fanModeSwitch",
         "autoFanSwitch",
         "outdoorTemperature",
-        "zones"
+        "zones",
+        "defrostSensor",
+        "faultSensor"
       ]
     },
     {

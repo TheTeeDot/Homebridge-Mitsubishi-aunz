@@ -151,3 +151,48 @@ test('ducted zones become switches, leaving out hidden ones', async () => {
   await accessory.getServiceById(S().Switch, 'zone-1').getCharacteristic(C().On).handleSetRequest(false);
   assert.deepEqual(fake.commands(), ['Z10']);
 });
+
+test('Defrost and Fault contact sensors open while it is happening', async () => {
+  const { platform, accessory } = await launch({ defrostSensor: true, faultSensor: true });
+  const defrost = accessory.getServiceById(S().ContactSensor, 'defrost');
+  const fault = accessory.getServiceById(S().ContactSensor, 'fault');
+  const CS = C().ContactSensorState;
+  assert.equal(defrost.getCharacteristic(CS).value, CS.CONTACT_DETECTED);
+  assert.equal(fault.getCharacteristic(CS).value, CS.CONTACT_DETECTED);
+  fake.state.standby = 1;
+  fake.state.fault = 'E6';
+  await platform['pollAll']();
+  assert.equal(defrost.getCharacteristic(CS).value, CS.CONTACT_NOT_DETECTED);
+  assert.equal(fault.getCharacteristic(CS).value, CS.CONTACT_NOT_DETECTED);
+  const hc = accessory.getService(S().HeaterCooler);
+  assert.equal(hc.getCharacteristic(C().CurrentHeaterCoolerState).value, C().CurrentHeaterCoolerState.IDLE);
+});
+
+test('alert sensors are absent unless switched on', async () => {
+  const { accessory } = await launch();
+  assert.equal(accessory.getServiceById(S().ContactSensor, 'defrost'), undefined);
+  assert.equal(accessory.getServiceById(S().ContactSensor, 'fault'), undefined);
+});
+
+test('lost connection shows No Response; one blip does not', async () => {
+  const { platform, accessory } = await launch();
+  const hc = accessory.getService(S().HeaterCooler);
+  fake.down = true;
+  const unit = [...platform['handlers'].values()][0].unit;
+  await unit.poll(true);
+  assert.equal(unit.online, true, 'one failure is a blip');
+  await unit.poll(true);
+  assert.equal(unit.online, false);
+  await assert.rejects(hc.getCharacteristic(C().Active).handleGetRequest(),
+    e => e === api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE || e?.hapStatus === api.hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  fake.down = false;
+  await unit.poll(true);
+  assert.equal(await hc.getCharacteristic(C().Active).handleGetRequest(), 1, 'back once it answers');
+});
+
+test('a COMM fault shows No Response immediately', async () => {
+  const { platform, accessory } = await launch();
+  fake.state.fault = 'COMM';
+  await [...platform['handlers'].values()][0].unit.poll(true);
+  await assert.rejects(accessory.getService(S().HeaterCooler).getCharacteristic(C().CurrentTemperature).handleGetRequest());
+});

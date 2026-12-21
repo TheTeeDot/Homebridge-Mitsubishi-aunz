@@ -18,7 +18,8 @@ This plugin is **not** for the European/US MELCloud or MELCloud Home services.
 | Fan speed slider with exactly as many steps as the unit has (`fanstage`) | `FS` |
 | Oscillate (vertical swing) | `AV7` on, `AV0` (auto vane) or `AV3` off |
 | Heating / Cooling / Idle status (idle during pre-heat and defrost) | `standby`, room vs target temperature |
-| "Not responding" fault badge when the unit loses its connection or reports a fault | `fault` |
+| "No Response" on the tile when the unit loses its connection (two failed checks in a row, or a COMM fault), and a fault warning when the unit reports a fault code | `fault` |
+| Optional Defrost and Fault contact sensors: Open while the unit is defrosting or pre-heating, or faulted, for notifications and automations | `standby`, `fault` |
 | Optional switches: Dry mode, Fan only, Auto fan, Horizontal swing, ducted zones | `MD2`, `MD7`, `FS0`, `AH12`, `Z<id>1/0` |
 | Optional outdoor temperature sensor | `outdoortemp` |
 
@@ -45,6 +46,8 @@ Use the Homebridge UI, or add this to `config.json`:
 | `dryModeSwitch` / `fanModeSwitch` | `false` | Switches that put the unit in Dry or Fan-only mode. Turning the switch off turns the unit off. |
 | `autoFanSwitch` | `false` | Switch for automatic fan speed on units with `hasautofan`. |
 | `outdoorTemperature` | `false` | Outdoor temperature sensor on units with `hasoutdoortemp`. |
+| `defrostSensor` | `false` | Contact sensor, Open during defrost or pre-heat. |
+| `faultSensor` | `false` | Contact sensor, Open while the unit reports a fault or can't be reached. |
 | `zones` | `true` | One switch per zone on ducted units. |
 | `excludeUnits` | `[]` | Melview unit IDs to leave out. |
 
@@ -56,7 +59,8 @@ Set `"matter": true` to publish each unit as a **Matter air conditioner** instea
 - Switching Matter mode on or off makes each unit a new device in Apple Home. You'll need to add it to its room again and redo its automations. The plugin removes the old tile, so you don't end up with two.
 - **Energy** (`"energy": true`, the default) only works on units that report Mitsubishi energy monitoring (`energy monitoring yes` in the startup log). Figures come from Melview's hourly energy report. Mitsubishi labels them as estimates, and they lag by an hour or more. The running total is kept in `mitsubishi-aunz/energy-<unit>.json` in the Homebridge storage folder, and it never goes down.
 - **Auto** is left out of Apple Home by default, because Apple Home has been reported to send Cool when Auto is chosen on a Matter air conditioner. A unit set to Auto from the remote keeps running in Auto and shows as Heat or Cool. Set `"matterAutoMode": true` to offer Auto anyway.
-- Matter mode currently doesn't show outdoor temperature, faults, zones, swing, or Dry and Fan-only modes. Use HomeKit mode if you need those.
+- Outdoor temperature, the Defrost and Fault contact sensors, and ducted zones (as outlets) appear as extra Matter endpoints. A lost connection shows as "No Response". The tile shows Idle during defrost.
+- Swing, and Dry and Fan-only modes, aren't offered in Matter mode, because Apple Home doesn't show them for a Matter air conditioner.
 
 | Option | Default | Meaning |
 | --- | --- | --- |

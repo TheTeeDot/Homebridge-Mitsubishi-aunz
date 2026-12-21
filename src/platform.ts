@@ -183,6 +183,10 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     const accessory = new MelviewMatterAccessory(this.api, this.log, this.client!, unit, {
       autoMode: this.settings.matterAutoMode,
       energy: this.settings.energy,
+      outdoorTemperature: this.settings.outdoorTemperature,
+      zones: this.settings.zones,
+      defrostSensor: this.settings.defrostSensor,
+      faultSensor: this.settings.faultSensor,
     });
     if (this.handlers.has(accessory.uuid)) {
       unit.dispose();

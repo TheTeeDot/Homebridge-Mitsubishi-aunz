@@ -1,7 +1,7 @@
 import { Characteristic, PlatformAccessory, Service, WithUUID } from 'homebridge';
 
 import {
-  canSwingHorizontal, canSwingVertical, currentActivity, FAN_AUTO, fanCodeToPercent, fanSpeedCodes, hasAutoFan, hasFault,
+  canSwingHorizontal, canSwingVertical, currentActivity, isDefrosting, FAN_AUTO, fanCodeToPercent, fanSpeedCodes, hasAutoFan, hasFault,
   normaliseTemperature, parseTemperature, percentToFanCode, rotationStep, supportedModes, temperatureRange, temperatureStep,
   VANE_H_MIDDLE, VANE_H_SWING, VANE_V_SWING, verticalSwingOffCode,
 } from './melview/capabilities.js';
@@ -21,6 +21,7 @@ export class MelviewAccessory {
   private readonly heaterCooler: Service;
   private readonly switches = new Map<string, { service: Service; get: () => boolean }>();
   private outdoor?: Service;
+  private readonly alerts = new Map<string, { service: Service; get: () => boolean }>();
   /** Mode HomeKit last asked for, so a threshold sent in the same tap is checked against it. */
   private targetMode?: HvacMode;
   /** Last heat/cool/auto mode, restored when the tile is turned on from Dry or Fan mode. */
@@ -56,11 +57,11 @@ export class MelviewAccessory {
     hc.setPrimaryService(true);
 
     hc.getCharacteristic(C.Active)
-      .onGet(() => this.isHvacActive() ? C.Active.ACTIVE : C.Active.INACTIVE)
+      .onGet(this.whenOnline(() => this.isHvacActive() ? C.Active.ACTIVE : C.Active.INACTIVE))
       .onSet(v => this.run(this.setActive(v === C.Active.ACTIVE || v === true)));
 
     hc.getCharacteristic(C.CurrentHeaterCoolerState)
-      .onGet(() => this.currentHeaterCoolerState());
+      .onGet(this.whenOnline(() => this.currentHeaterCoolerState()));
 
     const validTargets = [
       ...(modes.auto ? [C.TargetHeaterCoolerState.AUTO] : []),
@@ -69,12 +70,12 @@ export class MelviewAccessory {
     ];
     hc.getCharacteristic(C.TargetHeaterCoolerState)
       .setProps({ validValues: validTargets })
-      .onGet(() => this.toHomeKitMode(isHvac(this.unit.state?.setmode) ? this.unit.state!.setmode as HvacMode : this.lastHvacMode))
+      .onGet(this.whenOnline(() => this.toHomeKitMode(this.currentHvacMode())))
       .onSet(v => this.run(this.setTargetMode(Number(v))));
 
     hc.getCharacteristic(C.CurrentTemperature)
       .setProps({ minValue: -50, maxValue: 100, minStep: 0.1 })
-      .onGet(() => this.roomTemperature());
+      .onGet(this.whenOnline(() => this.roomTemperature()));
 
     const step = temperatureStep(caps);
     const heat = temperatureRange(caps, Mode.HEAT);
@@ -82,14 +83,14 @@ export class MelviewAccessory {
     if (modes.heat) {
       hc.getCharacteristic(C.HeatingThresholdTemperature)
         .setProps({ minValue: heat.min, maxValue: heat.max, minStep: step })
-        .onGet(() => this.setpoint(Mode.HEAT))
+        .onGet(this.whenOnline(() => this.setpoint(Mode.HEAT)))
         .onSet(v => this.run(this.setThreshold(Mode.HEAT, Number(v))));
     } else {
       this.removeCharacteristic(hc, C.HeatingThresholdTemperature);
     }
     hc.getCharacteristic(C.CoolingThresholdTemperature)
       .setProps({ minValue: cool.min, maxValue: cool.max, minStep: step })
-      .onGet(() => this.setpoint(Mode.COOL))
+      .onGet(this.whenOnline(() => this.setpoint(Mode.COOL)))
       .onSet(v => this.run(this.setThreshold(Mode.COOL, Number(v))));
 
     hc.getCharacteristic(C.TemperatureDisplayUnits)
@@ -99,7 +100,7 @@ export class MelviewAccessory {
     if (fanSpeedCodes(caps).length > 0) {
       hc.getCharacteristic(C.RotationSpeed)
         .setProps({ minValue: 0, maxValue: 100, minStep: rotationStep(caps) })
-        .onGet(() => this.rotationSpeed())
+        .onGet(this.whenOnline(() => this.rotationSpeed()))
         .onSet(v => this.run(this.setRotationSpeed(Number(v))));
     } else {
       this.removeCharacteristic(hc, C.RotationSpeed);
@@ -107,7 +108,7 @@ export class MelviewAccessory {
 
     if (settings.swing && canSwingVertical(caps)) {
       hc.getCharacteristic(C.SwingMode)
-        .onGet(() => this.unit.state?.airdir === VANE_V_SWING ? C.SwingMode.SWING_ENABLED : C.SwingMode.SWING_DISABLED)
+        .onGet(this.whenOnline(() => this.unit.state?.airdir === VANE_V_SWING ? C.SwingMode.SWING_ENABLED : C.SwingMode.SWING_DISABLED))
         .onSet(v => this.run(this.unit.send(cmd.vaneVertical(
           v === C.SwingMode.SWING_ENABLED ? VANE_V_SWING : verticalSwingOffCode(this.unit.caps)))));
     } else {
@@ -148,6 +149,10 @@ export class MelviewAccessory {
         accessory.removeService(s);
       }
     }
+
+    // ---- Alert sensors: contact sensors that read "Open" while the condition is happening, so HomeKit can notify ----
+    this.alertSensor('defrost', 'Defrost', settings.defrostSensor && supportedModes(caps).heat, () => isDefrosting(this.unit.state));
+    this.alertSensor('fault', 'Fault', settings.faultSensor, () => this.faulted());
 
     // ---- Outdoor temperature ----
     if (settings.outdoorTemperature && caps.hasoutdoortemp === 1) {
@@ -198,9 +203,36 @@ export class MelviewAccessory {
     const { Service: S, Characteristic: C } = this.platform;
     const service = this.service(S.Switch, subtype, `${this.unit.name} ${label}`);
     service.getCharacteristic(C.On)
-      .onGet(() => get())
+      .onGet(this.whenOnline(() => get()))
       .onSet(v => this.run(set(!!v)));
     this.switches.set(subtype, { service, get });
+  }
+
+  private alertSensor(subtype: string, label: string, enabled: boolean, get: () => boolean) {
+    const { Service: S, Characteristic: C } = this.platform;
+    if (!enabled) {
+      this.removeService(S.ContactSensor, subtype);
+      return;
+    }
+    const service = this.service(S.ContactSensor, subtype, `${this.unit.name} ${label}`);
+    const state = () => get() ? C.ContactSensorState.CONTACT_NOT_DETECTED : C.ContactSensorState.CONTACT_DETECTED;
+    service.getCharacteristic(C.ContactSensorState).onGet(state);
+    this.alerts.set(subtype, { service, get });
+  }
+
+  private notResponding() {
+    const hap = this.platform.api.hap;
+    return new hap.HapStatusError(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  }
+
+  /** Reads fail while the unit is unreachable, so the Home app shows "No Response". */
+  private whenOnline<T>(read: () => T): () => T {
+    return () => {
+      if (!this.unit.online) {
+        throw this.notResponding();
+      }
+      return read();
+    };
   }
 
   /** Await a command; turn failures into a HomeKit "No Response" instead of an unhandled rejection. */
@@ -219,6 +251,11 @@ export class MelviewAccessory {
 
   private faulted(): boolean {
     return !this.unit.online || hasFault(this.unit.state);
+  }
+
+  private currentHvacMode(): HvacMode {
+    const mode = this.unit.state?.setmode;
+    return isHvac(mode) ? mode : this.lastHvacMode;
   }
 
   private toHomeKitMode(mode: HvacMode): number {
@@ -317,7 +354,22 @@ export class MelviewAccessory {
     const s = this.unit.state;
     const hc = this.heaterCooler;
     hc.updateCharacteristic(C.StatusFault, this.faulted() ? C.StatusFault.GENERAL_FAULT : C.StatusFault.NO_FAULT);
+    for (const { service, get } of this.alerts.values()) {
+      service.updateCharacteristic(C.ContactSensorState,
+        get() ? C.ContactSensorState.CONTACT_NOT_DETECTED : C.ContactSensorState.CONTACT_DETECTED);
+    }
     if (!s) {
+      return;
+    }
+    if (!this.unit.online) {
+      // Push an error so the Home app shows "No Response" straight away, not on its next read.
+      const err = this.notResponding();
+      hc.updateCharacteristic(C.Active, err);
+      hc.updateCharacteristic(C.CurrentHeaterCoolerState, err);
+      hc.updateCharacteristic(C.CurrentTemperature, err);
+      for (const { service } of this.switches.values()) {
+        service.updateCharacteristic(C.On, err);
+      }
       return;
     }
     if (isHvac(s.setmode)) {
