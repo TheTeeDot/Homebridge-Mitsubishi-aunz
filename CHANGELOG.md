@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First version, written for Homebridge 2.
+
+- Heater Cooler tile with Heat / Cool / Auto, target temperature, fan speed per the unit's `fanstage`, vertical swing (`AV`) and a fault badge.
+- Optional switches for Dry, Fan only, Auto fan, horizontal swing (`AH`) and ducted zones, plus an outdoor temperature sensor.
+- One shared Melview login, with re-login on 401/503, timeouts on every request, and a back-off after a rejected password.
+- Changes from the remote or the Wi-Fi Control app are pushed to HomeKit.
+- Commands are also sent to the adapter on the LAN, and its address is looked up again if it moves.
+- No runtime dependencies.
+
+See [docs/review-issues.md](docs/review-issues.md) for the issues this fixes compared with earlier Melview plugins.

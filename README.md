@@ -1,5 +1,7 @@
 # homebridge-mitsubishi-aunz
 
+[![Build and test](https://github.com/TheTeeDot/homebridge-mitsubishi-aunz/actions/workflows/build.yml/badge.svg)](https://github.com/TheTeeDot/homebridge-mitsubishi-aunz/actions/workflows/build.yml)
+
 Control Mitsubishi Electric air conditioners and heat pumps from Apple HomeKit through the **Australia / New Zealand Melview cloud** (the Mitsubishi Electric *Wi-Fi Control* app, `api.melview.net`).
 
 This plugin is **not** for the European/US MELCloud or MELCloud Home services.
@@ -56,6 +58,15 @@ Use the Homebridge UI, or add this to `config.json`:
 - Sends app version 6.5.2090 and API v3, matching the current Wi-Fi Control app.
 - Every command is logged, for example `Lounge: sending PW0`.
 
+## Installing before it's on npm
+
+```sh
+cd ~/.homebridge   # or your Homebridge storage folder
+npm install github:TheTeeDot/homebridge-mitsubishi-aunz
+```
+
+The repository is private for now, so this needs a GitHub login with access to it. Restart Homebridge afterwards.
+
 ## Development
 
 ```sh
@@ -72,4 +83,4 @@ Built from scratch for Homebridge 2. The Melview protocol details come from
 [jz-v/ha-melview](https://github.com/jz-v/ha-melview) and
 [lennyby93/node-mmcontrol](https://github.com/lennyby93/node-mmcontrol).
 
-Licensed under Apache-2.0.
+Licensed under Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). Not affiliated with Mitsubishi Electric.
