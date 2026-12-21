@@ -179,10 +179,14 @@ export function isDefrosting(state: MelviewState | undefined): boolean {
   return !!state?.power && !!state.standby && (state.setmode === Mode.HEAT || state.setmode === Mode.AUTO);
 }
 
+/** Signal bars at which the adapter counts as full strength. */
+const WIFI_FULL_BARS = 4;
+
 /**
  * Wi-Fi signal as a percentage. Melview's unit list reports it in its `wifi`
- * field; the app describes it in dBm (about -30 is good, -90 poor), so negative
- * values are read as dBm and 0-100 as a percentage already.
+ * field as signal bars, for example "3" (the Wi-Fi Control app shows bars).
+ * Small whole numbers (0-5) are read as bars out of 4, negative numbers as dBm
+ * (-90 is 0%, -30 is 100%), and anything else up to 100 as a percentage already.
  */
 export function wifiPercent(raw: unknown): number | undefined {
   const n = typeof raw === 'number' ? raw : parseFloat(String(raw ?? ''));
@@ -192,6 +196,9 @@ export function wifiPercent(raw: unknown): number | undefined {
   if (n < 0) {
     const dbm = Math.min(-30, Math.max(-90, n));
     return Math.round(((dbm + 90) / 60) * 100);
+  }
+  if (Number.isInteger(n) && n <= 5) {
+    return Math.round((Math.min(n, WIFI_FULL_BARS) / WIFI_FULL_BARS) * 100);
   }
   return n <= 100 ? Math.round(n) : undefined;
 }

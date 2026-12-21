@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 (2026-12-22)
+
+- Fix: the Wi-Fi battery always showed low. Melview reports signal as bars (for example "3"), not dBm, so 3 bars read as 3%. Bars now map to a percentage out of 4 (3 bars = 75%).
+- An unreadable Wi-Fi value now shows as full and never raises a low-battery alert.
+- The Wi-Fi battery is linked to the air conditioner tile, so Home shows its level in the tile's details.
+
 ## 0.2.0 (2026-12-22)
 
 - Logs each building it finds at startup, with its ID and number of units, before the units themselves.

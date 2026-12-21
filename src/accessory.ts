@@ -162,9 +162,19 @@ export class MelviewAccessory {
     if (settings.wifiSignal) {
       const b = this.wifiService = this.service(S.Battery, 'wifi', `${unit.name} Wi-Fi`);
       b.getCharacteristic(C.ChargingState).updateValue(C.ChargingState.NOT_CHARGEABLE);
-      b.getCharacteristic(C.BatteryLevel).onGet(() => wifiPercent(this.unit.wifi) ?? 0);
+      b.getCharacteristic(C.BatteryLevel).updateValue(wifiPercent(this.unit.wifi) ?? 100);
+      // An unknown signal reads as full rather than empty, so it never raises a false alert.
+      b.getCharacteristic(C.BatteryLevel).onGet(() => wifiPercent(this.unit.wifi) ?? 100);
       b.getCharacteristic(C.StatusLowBattery).onGet(() => this.wifiLow());
+      // Linked to the air conditioner so Home shows the level in the tile's details.
+      if (!this.heaterCooler.linkedServices.includes(b)) {
+        this.heaterCooler.addLinkedService(b);
+      }
     } else {
+      const old = this.accessory.getServiceById(S.Battery, 'wifi');
+      if (old) {
+        this.heaterCooler.removeLinkedService(old);
+      }
       this.removeService(S.Battery, 'wifi');
     }
 

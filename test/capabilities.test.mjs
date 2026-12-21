@@ -73,6 +73,11 @@ test('Wi-Fi signal maps dBm to a percentage', () => {
   assert.equal(wifiPercent(-120), 0);
   assert.equal(wifiPercent(-10), 100);
   assert.equal(wifiPercent('75'), 75);
+  assert.equal(wifiPercent('3'), 75, 'Melview reports bars');
+  assert.equal(wifiPercent('4'), 100);
+  assert.equal(wifiPercent('5'), 100);
+  assert.equal(wifiPercent('1'), 25);
+  assert.equal(wifiPercent('0'), 0);
   assert.equal(wifiPercent('250'), undefined);
   assert.equal(wifiPercent(''), undefined);
   assert.equal(wifiPercent(undefined), undefined);

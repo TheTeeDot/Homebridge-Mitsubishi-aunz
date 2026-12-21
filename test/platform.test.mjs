@@ -238,16 +238,22 @@ test('no vane accessory without the setting or without vanes', async () => {
 
 test('Wi-Fi signal shows as a battery level with a low alert, only when switched on', async () => {
   const { platform, accessory } = await launch({ wifiSignal: true, wifiLowPercent: 40 });
+  // fake reports 2 bars of 4 = 50%
   const battery = accessory.getServiceById(S().Battery, 'wifi');
   assert.ok(battery, 'battery service present');
   assert.equal(battery.getCharacteristic(C().BatteryLevel).value, 50);
   assert.equal(battery.getCharacteristic(C().StatusLowBattery).value, 0);
   assert.equal(battery.getCharacteristic(C().ChargingState).value, 2);
-  fake.wifi = '-75';
+  assert.ok(accessory.getService(S().HeaterCooler).linkedServices.includes(battery), 'linked to the tile');
+  fake.wifi = '1';
   platform['lastRoomsRefresh'] = 0;
   await platform['pollAll']();
   assert.equal(battery.getCharacteristic(C().BatteryLevel).value, 25);
   assert.equal(battery.getCharacteristic(C().StatusLowBattery).value, 1);
+  fake.wifi = undefined;
+  platform['lastRoomsRefresh'] = 0;
+  await platform['pollAll']();
+  assert.equal(battery.getCharacteristic(C().StatusLowBattery).value, 0, 'unknown signal never alerts');
 });
 
 test('no battery service without the Wi-Fi setting', async () => {

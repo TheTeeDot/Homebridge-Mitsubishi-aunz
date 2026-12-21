@@ -29,7 +29,7 @@ export class FakeMelview {
     this.sessionDead = false;
     this.failCommands = false;
     this.localReachable = true;
-    this.wifi = '-60';
+    this.wifi = '2';
     this.extraBuildings = [];
     this.fetch = this.fetch.bind(this);
   }
