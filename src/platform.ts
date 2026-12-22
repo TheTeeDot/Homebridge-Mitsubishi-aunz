@@ -112,6 +112,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
       const seen = new Set<string>();
       const seenMatter = new Set<string>();
       const ignored = new Set<string>();
+      let failed = 0;
       for (const building of buildings) {
         const units = building.units ?? [];
         const label = `building "${logText(building.building)}" (${logText(building.buildingid, 20)})`;
@@ -133,11 +134,22 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
           }
           const uuid = this.api.hap.uuid.generate(`melview:${room.unitid}`);
           const name = homeKitName(room.room);
-          if (this.matterMode) {
-            seenMatter.add(await this.setUpMatterUnit(uuid, String(room.unitid), name));
-          } else {
-            seen.add(uuid);
-            await this.setUpUnit(uuid, String(room.unitid), name);
+          // One unit failing (for example, its capabilities not loading) mustn't hold up the others.
+          // It keeps its cached accessory and is tried again shortly.
+          try {
+            if (this.matterMode) {
+              seenMatter.add(await this.setUpMatterUnit(uuid, String(room.unitid), name));
+            } else {
+              seen.add(uuid);
+              await this.setUpUnit(uuid, String(room.unitid), name);
+            }
+          } catch (e) {
+            if (e instanceof MelviewAuthError) {
+              throw e;
+            }
+            failed++;
+            seenMatter.add(this.api.hap.uuid.generate(`melview-matter:${room.unitid}`));
+            this.log.warn(`${name}: could not be set up yet: ${e instanceof Error ? e.message : String(e)}`);
           }
         }
       }
@@ -166,11 +178,19 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
         });
         await this.api.matter.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, staleMatter);
       }
-      this.retryDelay = DISCOVERY_RETRY_MIN_MS;
       this.lastCapabilityRefresh = Date.now();
       this.lastRoomsRefresh = Date.now();
       this.applyWifi();
       this.schedulePoll();
+      if (failed > 0) {
+        const delay = this.retryDelay;
+        this.log.info(`Trying the ${failed} unit(s) that failed again in ${Math.round(delay / 60_000 * 10) / 10} min.`);
+        this.retryDelay = Math.min(DISCOVERY_RETRY_MAX_MS, this.retryDelay * 2);
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => void this.discover(), delay);
+      } else {
+        this.retryDelay = DISCOVERY_RETRY_MIN_MS;
+      }
     } catch (e) {
       const delay = e instanceof MelviewAuthError ? DISCOVERY_RETRY_MAX_MS : this.retryDelay;
       this.log.error(`Could not set up units: ${e instanceof Error ? e.message : String(e)}. ` +
@@ -349,10 +369,10 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     if (this.stopped) {
       return;
     }
+    clearTimeout(this.pollTimer); // only ever one poll loop, even after a re-discovery
     this.pollTimer = setTimeout(() => void this.pollAll(), this.settings.pollInterval * 1000);
   }
 
-  /** Poll units one after another, so a large account doesn't burst requests at Melview. */
   private applyWifi(): void {
     for (const handler of this.handlers.values()) {
       handler.unit.setWifi(this.wifiByUnit.get(handler.unit.id));
@@ -373,24 +393,31 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     this.lastRoomsRefresh = Date.now();
   }
 
+  /** Poll units one after another, so a large account doesn't burst requests at Melview. */
   private async pollAll(): Promise<void> {
-    if (this.settings.wifiSignal && Date.now() - this.lastRoomsRefresh > ROOMS_REFRESH_MS) {
-      await this.refreshRooms();
-    }
-    const refreshCaps = Date.now() - this.lastCapabilityRefresh > CAPABILITY_REFRESH_MS;
-    for (const handler of this.handlers.values()) {
-      if (this.stopped) {
-        return;
+    try {
+      if (this.settings.wifiSignal && Date.now() - this.lastRoomsRefresh > ROOMS_REFRESH_MS) {
+        await this.refreshRooms();
+      }
+      const refreshCaps = Date.now() - this.lastCapabilityRefresh > CAPABILITY_REFRESH_MS;
+      for (const handler of [...this.handlers.values()]) {
+        if (this.stopped) {
+          return;
+        }
+        if (refreshCaps) {
+          await handler.unit.refreshCapabilities().catch(e => this.log.debug(`Capability refresh failed: ${String(e)}`));
+        }
+        await handler.unit.poll();
       }
       if (refreshCaps) {
-        await handler.unit.refreshCapabilities().catch(e => this.log.debug(`Capability refresh failed: ${String(e)}`));
+        this.lastCapabilityRefresh = Date.now();
       }
-      await handler.unit.poll();
+    } catch (e) {
+      this.log.warn(`Status check failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      // Polling carries on whatever happened above.
+      this.schedulePoll();
     }
-    if (refreshCaps) {
-      this.lastCapabilityRefresh = Date.now();
-    }
-    this.schedulePoll();
   }
 
   private stop(): void {

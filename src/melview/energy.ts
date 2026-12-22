@@ -2,6 +2,8 @@ import { MelviewEnergyBucket } from './types.js';
 
 /** Hours that Melview may still revise. Older hours are folded into the settled total. */
 const OPEN_HOURS = 72;
+/** More than any single air conditioner can use in an hour (50 kWh); anything above is bad data. */
+const MAX_HOUR_WH = 50_000;
 
 export interface EnergyLedgerData {
   /** Wh from hours that can no longer change. */
@@ -28,8 +30,18 @@ export class EnergyLedger {
       settledWh: Number(data?.settledWh) || 0,
       settledThrough: data?.settledThrough,
       // A prototype-less object, so a hostile key can't reach Object.prototype.
-      open: Object.assign(Object.create(null) as Record<string, number>, data?.open ?? {}),
+      open: Object.create(null) as Record<string, number>,
     };
+    if (!Number.isFinite(this.data.settledWh) || this.data.settledWh < 0) {
+      this.data.settledWh = 0;
+    }
+    // The saved file is re-checked on load: only real hours with sane numbers come back.
+    for (const [date, used] of Object.entries(data?.open ?? {})) {
+      const wh = Number(used);
+      if (Number.isFinite(hourValue(date)) && Number.isFinite(wh) && wh >= 0 && wh <= MAX_HOUR_WH) {
+        this.data.open[date] = wh;
+      }
+    }
   }
 
   /** Merge a report. Returns true if the total changed. */
@@ -41,6 +53,9 @@ export class EnergyLedger {
       }
       if (this.data.settledThrough && date <= this.data.settledThrough) {
         continue;
+      }
+      if (used > MAX_HOUR_WH) {
+        continue; // no air conditioner uses this much in an hour: bad data
       }
       if (used > (this.data.open[date] ?? 0)) {
         this.data.open[date] = used;

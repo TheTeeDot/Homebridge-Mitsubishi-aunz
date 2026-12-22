@@ -376,3 +376,18 @@ test('short-cycle guard settings: off by default, minutes from 1 to 30', async (
   assert.equal(readConfig({ ...base, minRunMinutes: 99 }).minRunMinutes, 30);
   assert.equal(readConfig({ ...base, minRunMinutes: 'x' }).minRunMinutes, 5);
 });
+
+test('one unit failing to set up does not stop the others being added and polled', async () => {
+  fake.extraBuildings = [{ buildingid: '77', building: 'Beach House', units: [{ unitid: '456', room: 'Deck' }] }];
+  fake.failCapsFor = new Set(['456']);
+  const { platform, log } = await launch();
+  for (let i = 0; i < 50 && !log.lines.some(l => /Trying the 1 unit/.test(l)); i++) {
+    await sleep(10);
+  }
+  assert.ok(log.lines.some(l => /Deck: could not be set up yet/.test(l)), log.lines.join('\n'));
+  assert.equal(api.registered.length, 1, 'Lounge is still added');
+  assert.ok(platform['pollTimer'], 'polling started for the healthy unit');
+  fake.failCapsFor.clear();
+  await platform['discover']();
+  assert.equal(api.registered.length, 2, 'Deck is added on the retry');
+});

@@ -36,3 +36,13 @@ test('energy report is requested hourly and bad rows are skipped', async () => {
   const call = fake.calls.find(c => c.url.endsWith('energyreport.aspx'));
   assert.deepEqual(call.body, { unitid: '123', period: 'D', startdate: '2026-12-20', rows: 48, v: 5 });
 });
+
+test('a tampered or corrupt saved ledger is cleaned on load, and absurd hours are ignored', () => {
+  const ledger = new EnergyLedger({
+    settledWh: 'lots',
+    open: { '2026-12-20 01:00:00': '400', 'not a date': 5, '2026-12-20 02:00:00': -3, '2026-12-20 03:00:00': 1e12 },
+  });
+  assert.equal(ledger.totalWh, 400);
+  ledger.add([{ date: '2026-12-20 04:00:00', used: 900_000 }]);
+  assert.equal(ledger.totalWh, 400);
+});

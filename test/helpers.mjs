@@ -65,6 +65,9 @@ export class FakeMelview {
       case 'rooms.aspx':
         return this.json([{ buildingid: '1', building: 'Home', units: [{ unitid: '123', room: 'Lounge', wifi: this.wifi }] }, ...this.extraBuildings]);
       case 'unitcapabilities.aspx':
+        if (this.failCapsFor?.has(String(body.unitid))) {
+          return this.json({ error: 'boom' }, 500);
+        }
         return this.json(this.caps);
       case 'unitcommand.aspx':
         if (body.commands) {

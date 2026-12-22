@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 (2026-12-23)
+
+- Fix: if one unit failed to set up at startup (for example, its capabilities didn't load), the other units weren't polled until a retry succeeded. Now the healthy units start straight away and only the failed unit is retried.
+- Fix: an unexpected error during a status check could stop polling until Homebridge restarted. Polling now always carries on.
+- The saved energy total is checked when it's loaded, and impossible hourly readings (over 50 kWh in an hour) from Melview are ignored.
+- Tidy-up: the energy file code shared by Matter mode and Eve energy is now in one place.
+
 ## 0.4.0 (2026-12-22)
 
 - New `roomTemperatureAccessory` setting: the temperature the unit measures can also be its own temperature sensor (`<Unit> Temperature`), so you can put it in any room and use it in automations. Off by default.

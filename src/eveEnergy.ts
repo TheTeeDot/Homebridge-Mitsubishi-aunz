@@ -1,9 +1,7 @@
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
-
 import type { API, Characteristic, Logging, Service, WithUUID } from 'homebridge';
 
 import { MelviewClient } from './melview/client.js';
+import { ledgerPath, loadLedger, saveLedger } from './energyStore.js';
 import { EnergyLedger, localDate } from './melview/energy.js';
 import { MelviewUnit } from './melview/unit.js';
 
@@ -83,16 +81,11 @@ export class EveEnergy {
   }
 
   private get ledgerFile(): string {
-    const safeId = this.unit.id.replace(/[^A-Za-z0-9_-]/g, '_');
-    return path.join(this.api.user.storagePath(), 'mitsubishi-aunz', `energy-${safeId}.json`);
+    return ledgerPath(this.api.user.storagePath(), this.unit.id);
   }
 
   async start(): Promise<void> {
-    try {
-      this.ledger = new EnergyLedger(JSON.parse(await fs.readFile(this.ledgerFile, 'utf8')));
-    } catch {
-      this.ledger = new EnergyLedger();
-    }
+    this.ledger = await loadLedger(this.ledgerFile);
     this.push();
     await this.poll();
   }
@@ -105,7 +98,7 @@ export class EveEnergy {
       const yesterday = new Date(Date.now() - 24 * 3600_000);
       const buckets = await this.client.energyReport(this.unit.id, localDate(yesterday), 48);
       if (this.ledger.add(buckets)) {
-        await this.save();
+        await saveLedger(this.ledgerFile, this.ledger);
         this.push();
         this.log.debug(`${this.unit.name}: energy total ${(this.ledger.totalWh / 1000).toFixed(1)} kWh`);
       }
@@ -125,13 +118,6 @@ export class EveEnergy {
     }
     this.total.updateValue(Math.round(this.ledger.totalWh / 10) / 100); // kWh, 2 decimals
     this.consumption.updateValue(Math.round(this.ledger.latestHourWh)); // Wh in one hour = average W
-  }
-
-  private async save(): Promise<void> {
-    await fs.mkdir(path.dirname(this.ledgerFile), { recursive: true });
-    const tmp = this.ledgerFile + '.tmp';
-    await fs.writeFile(tmp, JSON.stringify(this.ledger!.toJSON()));
-    await fs.rename(tmp, this.ledgerFile);
   }
 
   dispose(): void {
