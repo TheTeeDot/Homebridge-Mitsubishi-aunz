@@ -244,7 +244,7 @@ test('Wi-Fi signal shows as a battery level with a low alert, only when switched
   assert.equal(battery.getCharacteristic(C().BatteryLevel).value, 50);
   assert.equal(battery.getCharacteristic(C().StatusLowBattery).value, 0);
   assert.equal(battery.getCharacteristic(C().ChargingState).value, 2);
-  assert.ok(accessory.getService(S().HeaterCooler).linkedServices.includes(battery), 'linked to the tile');
+  assert.ok(!accessory.getService(S().HeaterCooler).linkedServices.includes(battery), 'not linked: the Mac Home app rejects that');
   fake.wifi = '1';
   platform['lastRoomsRefresh'] = 0;
   await platform['pollAll']();
@@ -390,4 +390,18 @@ test('one unit failing to set up does not stop the others being added and polled
   fake.failCapsFor.clear();
   await platform['discover']();
   assert.equal(api.registered.length, 2, 'Deck is added on the retry');
+});
+
+test('a Wi-Fi battery linked by an older version is unlinked from the AC', async () => {
+  const old = new api.platformAccessory('Lounge', api.hap.uuid.generate('melview:123'));
+  old.context.unitId = '123';
+  const hc = old.addService(new (S().HeaterCooler)('Lounge'));
+  const battery = old.addService(new (S().Battery)('Lounge Wi-Fi', 'wifi'));
+  hc.addLinkedService(battery);
+  const { accessory } = await launch({ wifiSignal: true }, [old]);
+  for (let i = 0; i < 50 && accessory.getService(S().HeaterCooler).linkedServices.length > 0; i++) {
+    await sleep(10);
+  }
+  assert.equal(accessory.getService(S().HeaterCooler).linkedServices.length, 0);
+  assert.ok(accessory.getServiceById(S().Battery, 'wifi'), 'the battery itself stays');
 });

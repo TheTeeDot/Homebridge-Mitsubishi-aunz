@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3 (2026-12-24)
+
+- Fix: with the Wi-Fi battery setting on, the Mac's Home app showed the air conditioner as No Response, while iPhone and iPad worked. The battery was linked to the air conditioner, which the Mac doesn't accept. It's no longer linked, and the link is removed from existing accessories. The battery level is still in the accessory's settings.
+
 ## 0.4.2 (2026-12-24)
 
 - Fault codes from the unit are now logged when they appear and when they clear. Before, HomeKit showed a warning triangle on the tile with nothing in the log to explain it. The startup line also shows each unit's current fault field.

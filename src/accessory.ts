@@ -182,9 +182,11 @@ export class MelviewAccessory {
       // An unknown signal reads as full rather than empty, so it never raises a false alert.
       b.getCharacteristic(C.BatteryLevel).onGet(() => wifiPercent(this.unit.wifi) ?? 100);
       b.getCharacteristic(C.StatusLowBattery).onGet(() => this.wifiLow());
-      // Linked to the air conditioner so Home shows the level in the tile's details.
-      if (!this.heaterCooler.linkedServices.includes(b)) {
-        this.heaterCooler.addLinkedService(b);
+      // Not linked to the air conditioner: the Mac's Home app shows the whole tile as
+      // No Response when a battery is linked to a Heater Cooler (iPhone and iPad don't mind).
+      // Versions 0.2.1 to 0.4.2 linked it, so undo that on cached accessories.
+      if (this.heaterCooler.linkedServices.includes(b)) {
+        this.heaterCooler.removeLinkedService(b);
       }
     } else {
       const old = this.accessory.getServiceById(S.Battery, 'wifi');
