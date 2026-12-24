@@ -115,3 +115,20 @@ test('without the guard, power goes out straight away', async () => {
   await unit.send(cmd.power(true));
   assert.deepEqual(fake.commands(), ['PW0', 'PW1']);
 });
+
+test('fault codes are logged when they appear and when they clear', async () => {
+  const fake = new FakeMelview();
+  const lines = [];
+  const log = { debug() {}, info: m => lines.push(m), warn: m => lines.push(m), error: m => lines.push(m) };
+  const client = new MelviewClient({ user: 'a', password: 'b', log: quietLog, fetch: fake.fetch });
+  const unit = new MelviewUnit(client, '123', 'Lounge', log, true);
+  await unit.refreshCapabilities();
+  await unit.poll(true);
+  fake.state.fault = 'E6';
+  await unit.poll(true);
+  await unit.poll(true);
+  assert.equal(lines.filter(l => /reports fault code "E6"/.test(l)).length, 1, 'logged once');
+  fake.state.fault = '';
+  await unit.poll(true);
+  assert.ok(lines.some(l => /fault "E6" has cleared/.test(l)));
+});

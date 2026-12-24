@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 (2026-12-24)
+
+- Fault codes from the unit are now logged when they appear and when they clear. Before, HomeKit showed a warning triangle on the tile with nothing in the log to explain it. The startup line also shows each unit's current fault field.
+
 ## 0.4.1 (2026-12-23)
 
 - Fix: if one unit failed to set up at startup (for example, its capabilities didn't load), the other units weren't polled until a retry succeeded. Now the healthy units start straight away and only the failed unit is retried.

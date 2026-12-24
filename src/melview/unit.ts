@@ -2,7 +2,9 @@ import { EventEmitter } from 'node:events';
 
 import { MelviewClient, MelviewLogger } from './client.js';
 import { Command, joinCommands, power } from './commands.js';
+import { hasFault } from './capabilities.js';
 import { MelviewCapabilities, MelviewState } from './types.js';
+import { logText } from './validate.js';
 
 /** Wait this long for more changes (e.g. a temperature slider drag) before sending. */
 const COALESCE_MS = 400;
@@ -41,6 +43,8 @@ export class MelviewUnit extends EventEmitter {
   /** When the unit last turned on or off (0 if not seen yet). */
   private powerChangedAt = 0;
   private lastPower?: boolean;
+  /** Fault code last logged, so each change is logged once. */
+  private lastFault = '';
   /** Raw `wifi` value from Melview's unit list. */
   wifi?: unknown;
   private pending: Command[] = [];
@@ -73,6 +77,25 @@ export class MelviewUnit extends EventEmitter {
   set state(value: MelviewState | undefined) {
     this.raw = value;
     this.notePower();
+    this.noteFault();
+  }
+
+  /**
+   * Log fault codes as they appear and clear, since HomeKit only shows a warning
+   * triangle. A COMM fault (adapter offline) is logged by poll().
+   */
+  private noteFault(): void {
+    const fault = hasFault(this.raw) ? logText(this.raw?.fault, 30) : '';
+    if (fault === this.lastFault) {
+      return;
+    }
+    if (fault && fault.toUpperCase() !== 'COMM') {
+      this.log.warn(`${this.name}: the unit reports fault code "${fault}". HomeKit shows this as a warning on the tile. ` +
+        'The Wi-Fi Control app or the wall controller may show more detail.');
+    } else if (!fault && this.lastFault && this.lastFault.toUpperCase() !== 'COMM') {
+      this.log.info(`${this.name}: fault "${this.lastFault}" has cleared`);
+    }
+    this.lastFault = fault;
   }
 
   /** Turn the short-cycle guard on (with its minimum times) or off. */

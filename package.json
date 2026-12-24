@@ -1,7 +1,7 @@
 {
   "displayName": "Mitsubishi Electric AU/NZ (Melview)",
   "name": "homebridge-mitsubishi-melview-aunz",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Control Mitsubishi Electric air conditioners on the AU/NZ Melview (Wi-Fi Control) cloud from Apple HomeKit.",
   "license": "Apache-2.0",
   "author": "TheTeeDot",
