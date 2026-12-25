@@ -46,7 +46,11 @@ export class MelviewMatterAccessory {
   private energyTimer?: NodeJS.Timeout;
   private lastHvacMode: Mode.HEAT | Mode.COOL | Mode.AUTO;
   private lastManualFan?: number;
-  private readonly onUpdate = () => void this.pushState();
+  private readonly onUpdate = () => {
+    // Caught here: an unhandled rejection would stop Homebridge.
+    this.pushState().catch(e => this.log.warn(`${this.unit.name}: could not update Matter: ${e instanceof Error ? e.message : String(e)}`));
+  };
+
   private reachable = true;
   private disposed = false;
 

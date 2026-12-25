@@ -10,7 +10,7 @@ import * as cmd from './melview/commands.js';
 import { Mode } from './melview/types.js';
 import { EveEnergy } from './eveEnergy.js';
 import { MelviewUnit } from './melview/unit.js';
-import { homeKitName, modelName, isZoneId } from './melview/validate.js';
+import { homeKitName, modelName, isZoneId, logText } from './melview/validate.js';
 import type { MelviewPlatform } from './platform.js';
 
 type HvacMode = Mode.HEAT | Mode.COOL | Mode.AUTO;
@@ -515,7 +515,7 @@ export class MelviewAccessory {
     if (this.outdoor) {
       if (s.outdoortemp !== this.lastOutdoorRaw) {
         this.lastOutdoorRaw = s.outdoortemp;
-        this.platform.log.debug(`${this.unit.name}: outdoor temperature from Melview: ${JSON.stringify(s.outdoortemp ?? null)}`);
+        this.platform.log.debug(`${this.unit.name}: outdoor temperature from Melview: ${logText(JSON.stringify(s.outdoortemp ?? null))}`);
       }
       const outdoor = this.outdoorReading();
       if (outdoor !== undefined) {

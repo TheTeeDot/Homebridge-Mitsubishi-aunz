@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.4 (2026-12-25)
+
+Security and reliability fixes from a code review. Nothing changes in how your units work.
+
+- A malformed reply from Melview can no longer stop Homebridge. Replies are checked as they arrive, and anything in the wrong shape is dropped.
+- If Melview sends an empty unit list, your accessories are kept (with their rooms and automations) and the plugin tries again. Before, they were removed.
+- Text from Melview is cleaned before it's logged, so it can't add fake log lines.
+- The 1 MB limit on Melview replies now applies while a reply is being read, so an oversized one can't use up memory.
+- Releases are now built and tested separately from the step that can publish to npm.
+
 ## 0.4.3 (2026-12-24)
 
 - Fix: with the Wi-Fi battery setting on, the Mac's Home app showed the air conditioner as No Response, while iPhone and iPad worked. The battery was linked to the air conditioner, which the Mac doesn't accept. It's no longer linked, and the link is removed from existing accessories. The battery level is still in the accessory's settings.

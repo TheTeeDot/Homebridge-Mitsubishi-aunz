@@ -46,19 +46,52 @@ export function homeKitName(value: unknown, fallback = 'Air conditioner'): strin
   return cleaned || fallback;
 }
 
+/** Text from the cloud made safe for one log line: no control characters, bounded length. */
+export function logText(value: unknown, max = 60): string {
+  // eslint-disable-next-line no-control-regex
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
 /** A model name for the accessory details. Melview's fields are usually strings, but never trust that. */
 export function modelName(caps: { modelname?: unknown; unittype?: unknown; adaptortype?: unknown }): string {
   for (const v of [caps.modelname, caps.unittype, caps.adaptortype]) {
-    if (typeof v === 'string' && v.trim()) {
-      return v.trim().slice(0, 64);
+    const text = typeof v === 'string' ? logText(v, 200).slice(0, 64).trim() : '';
+    if (text) {
+      return text;
     }
   }
   return 'Air conditioner';
 }
 
-/** Text from the cloud made safe for one log line: no control characters, bounded length. */
-export function logText(value: unknown, max = 60): string {
-  // eslint-disable-next-line no-control-regex
-  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
-  return text.length > max ? `${text.slice(0, max)}…` : text;
+type Fields = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Keep only the plain values (text, numbers, true/false, null) of an object. */
+function plainFields(value: Fields): Fields {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v === null || typeof v !== 'object'));
+}
+
+/**
+ * A unit status, command or capabilities reply with every field in the shape
+ * the plugin expects, or undefined if the reply isn't an object at all. Only
+ * `zones` and `max` may hold nested data; anything else nested is dropped, so
+ * a malformed reply can't throw later on, far from the request that caused it.
+ */
+export function cleanUnitReply(reply: unknown): Fields | undefined {
+  if (!isObject(reply)) {
+    return undefined;
+  }
+  const clean = plainFields(reply);
+  delete clean.zones;
+  delete clean.max;
+  if (Array.isArray(reply.zones)) {
+    clean.zones = reply.zones.filter(isObject).map(plainFields);
+  }
+  if (typeof reply.max === 'object' && reply.max !== null) {
+    clean.max = Object.fromEntries(Object.entries(reply.max)
+      .flatMap(([mode, range]) => (isObject(range) ? [[mode, plainFields(range)]] : [])));
+  }
+  return clean;
 }
