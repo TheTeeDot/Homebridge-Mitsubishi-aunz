@@ -1,4 +1,4 @@
-import { isLocalKey, isPrivateIPv4 } from './validate.js';
+import { cleanUnitReply, isLocalKey, isPrivateIPv4, logText } from './validate.js';
 import { MelviewAccount, MelviewBuilding, MelviewCapabilities, MelviewEnergyBucket, MelviewState } from './types.js';
 
 const BASE_URL = 'https://api.melview.net/api/';
@@ -83,11 +83,35 @@ export function parseAuthCookie(setCookies: string[]): AuthCookie | undefined {
   return undefined;
 }
 
-function checkState(state: MelviewState): MelviewState {
-  if (!state || typeof state !== 'object' || !('power' in state) || !('setmode' in state)) {
+function checkState(reply: unknown): MelviewState {
+  const state = cleanUnitReply(reply);
+  if (!state || !('power' in state) || !('setmode' in state)) {
     throw new MelviewError('Melview sent unit data without power or mode');
   }
-  return state;
+  return state as unknown as MelviewState;
+}
+
+/** Read a reply as text, giving up as soon as it passes the limit (counted after decompression). */
+async function readLimited(response: Response, limit: number): Promise<string | undefined> {
+  if (!response.body) {
+    return '';
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return text + decoder.decode();
+    }
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => undefined);
+      return undefined;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 /**
@@ -183,8 +207,13 @@ export class MelviewClient {
       await response.body?.cancel();
       throw new MelviewError(`Melview sent an oversized ${context} reply`);
     }
-    const text = await response.text();
-    if (text.length > MAX_REPLY_BYTES) {
+    let text: string | undefined;
+    try {
+      text = await readLimited(response, MAX_REPLY_BYTES);
+    } catch (e) {
+      throw new MelviewError(`Melview's ${context} reply was cut off: ${logText(e, 100)}`);
+    }
+    if (text === undefined) {
       throw new MelviewError(`Melview sent an oversized ${context} reply`);
     }
     try {
@@ -219,34 +248,39 @@ export class MelviewClient {
 
   async buildings(): Promise<MelviewBuilding[]> {
     const reply = await this.post<MelviewBuilding[]>('rooms.aspx', { unitid: 0 });
-    if (!Array.isArray(reply)) {
+    const isObject = (v: unknown) => typeof v === 'object' && v !== null;
+    const unitsOk = (units: unknown) => units === undefined || units === null || (Array.isArray(units) && units.every(isObject));
+    if (!Array.isArray(reply) || !reply.every(b => isObject(b) && unitsOk(b.units))) {
       throw new MelviewError('Melview sent an unexpected unit list');
     }
     return reply;
   }
 
-  capabilities(unitId: string): Promise<MelviewCapabilities> {
-    return this.post<MelviewCapabilities>('unitcapabilities.aspx', { unitid: unitId, v: API_VERSION });
+  async capabilities(unitId: string): Promise<MelviewCapabilities> {
+    const caps = cleanUnitReply(await this.post<unknown>('unitcapabilities.aspx', { unitid: unitId, v: API_VERSION }));
+    if (!caps) {
+      throw new MelviewError('Melview sent unexpected unit capabilities');
+    }
+    return caps as MelviewCapabilities;
   }
 
   async status(unitId: string): Promise<MelviewState> {
-    const state = await this.post<MelviewState>('unitcommand.aspx', { unitid: unitId, v: API_VERSION });
-    return checkState(state);
+    return checkState(await this.post<unknown>('unitcommand.aspx', { unitid: unitId, v: API_VERSION }));
   }
 
   /** Send a comma-separated command string. The reply carries the new state and the local key `lc`. */
   async command(unitId: string, commands: string): Promise<Partial<MelviewState>> {
-    const state = await this.post<Partial<MelviewState>>('unitcommand.aspx', {
+    const state = cleanUnitReply(await this.post<unknown>('unitcommand.aspx', {
       unitid: unitId,
       v: API_VERSION,
       commands,
       lc: 1,
-    });
-    if (!state || typeof state !== 'object') {
+    })) as Partial<MelviewState> | undefined;
+    if (!state) {
       throw new MelviewError(`Melview sent an unexpected reply to command ${commands}`);
     }
     if (state.error && state.error !== 'ok') {
-      throw new MelviewError(`Melview rejected command ${commands}: ${state.error}`);
+      throw new MelviewError(`Melview rejected command ${commands}: ${logText(state.error)}`);
     }
     return state;
   }

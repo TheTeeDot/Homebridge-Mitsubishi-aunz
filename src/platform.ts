@@ -8,9 +8,9 @@ import { parseTemperature } from './melview/capabilities.js';
 import { TemperatureAccessory, TemperatureKind, temperatureAccessoryName, temperatureField } from './temperatureAccessory.js';
 import { VaneAccessory } from './vaneAccessory.js';
 import { MelviewMatterAccessory } from './matterAccessory.js';
-import { MelviewAuthError, MelviewClient } from './melview/client.js';
+import { MelviewAuthError, MelviewClient, MelviewError } from './melview/client.js';
 import { MelviewUnit, PowerGuard } from './melview/unit.js';
-import { homeKitName, isSafeId, logText } from './melview/validate.js';
+import { cleanUnitReply, homeKitName, isSafeId, logText } from './melview/validate.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings.js';
 
 const DISCOVERY_RETRY_MIN_MS = 30_000;
@@ -109,6 +109,12 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
     try {
       this.matterMode = this.resolveMatterMode();
       const buildings = await this.client.buildings();
+      // An empty list is more likely a Melview fault than every unit being removed at once. Acting on it
+      // would delete the accessories, and with them their rooms and automations, so try again instead.
+      if (!buildings.some(b => b.units?.length) && this.cached.size + this.cachedMatter.size > 0) {
+        throw new MelviewError('Melview listed no units, so the existing accessories are being kept. ' +
+          'If you have removed every unit from your account, remove the accessories in the Homebridge UI');
+      }
       const seen = new Set<string>();
       const seenMatter = new Set<string>();
       const ignored = new Set<string>();
@@ -214,7 +220,7 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
         throw e;
       }
       this.log.warn(`${room}: could not refresh capabilities, using the saved ones: ${String(e)}`);
-      unit.caps = accessory.context.caps;
+      unit.caps = cleanUnitReply(accessory.context.caps) ?? {};
     }
     await unit.poll(true);
     this.logCapabilities(unit);
@@ -314,14 +320,16 @@ export class MelviewPlatform implements DynamicPlatformPlugin {
   private logCapabilities(unit: MelviewUnit): void {
     const c = unit.caps;
     const yes = (v: number | undefined) => (v === 1 ? 'yes' : 'no');
-    this.log.info(`${unit.name} (${unit.id}): model ${c.modelname || c.unittype || 'unknown'}, adapter ${c.adaptortype || 'unknown'}, ` +
-      `fan speeds ${c.fanstage ?? '?'}, auto fan ${yes(c.hasautofan)}, auto mode ${c.hasautomode === 0 ? 'no' : 'yes'}, ` +
+    const raw = (v: unknown) => logText(JSON.stringify(v ?? null), 20);
+    this.log.info(`${unit.name} (${unit.id}): model ${logText(c.modelname || c.unittype || 'unknown')}, ` +
+      `adapter ${logText(c.adaptortype || 'unknown')}, ` +
+      `fan speeds ${logText(c.fanstage ?? '?', 20)}, auto fan ${yes(c.hasautofan)}, auto mode ${c.hasautomode === 0 ? 'no' : 'yes'}, ` +
       `dry ${c.hasdrymode === 0 ? 'no' : 'yes'}, cool only ${yes(c.hascoolonly)}, half degrees ${yes(c.halfdeg)}, ` +
       `swing ${yes(c.hasswing)}, horizontal vane ${yes(c.hasairdirh)}, outdoor temp ${yes(c.hasoutdoortemp)}, ` +
       `energy monitoring ${yes(c.hasenergy)}, zones ${unit.state?.zones?.length ?? 0}, ` +
-      `outdoor reading ${JSON.stringify(unit.state?.outdoortemp ?? null).slice(0, 20)}, ` +
-      `fault ${JSON.stringify(unit.state?.fault ?? null).slice(0, 20)}, ` +
-      `Wi-Fi signal ${JSON.stringify(this.wifiByUnit.get(unit.id) ?? null).slice(0, 20)}`);
+      `outdoor reading ${raw(unit.state?.outdoortemp)}, ` +
+      `fault ${raw(unit.state?.fault)}, ` +
+      `Wi-Fi signal ${raw(this.wifiByUnit.get(unit.id))}`);
   }
 
   /** Matter mode: publish the unit as a Matter air conditioner. Returns its Matter UUID. */

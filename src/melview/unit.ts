@@ -66,6 +66,18 @@ export class MelviewUnit extends EventEmitter {
     super();
   }
 
+  /**
+   * Tell listeners the state changed. A listener that throws is logged here:
+   * most callers run from timers, where an uncaught error would stop Homebridge.
+   */
+  private notify(): void {
+    try {
+      this.emit('update');
+    } catch (e) {
+      this.log.warn(`${this.name}: could not update HomeKit: ${logText(e instanceof Error ? e.message : e, 200)}`);
+    }
+  }
+
   /** The unit's state, with any power change the guard is holding shown as done. */
   get state(): MelviewState | undefined {
     if (!this.raw || !this.held) {
@@ -141,7 +153,7 @@ export class MelviewUnit extends EventEmitter {
   async refreshCapabilities(): Promise<void> {
     this.caps = await this.client.capabilities(this.id);
     if (this.caps.error && this.caps.error !== 'ok') {
-      this.log.warn(`${this.name}: Melview reported capabilities error "${this.caps.error}"; continuing`);
+      this.log.warn(`${this.name}: Melview reported capabilities error "${logText(this.caps.error)}"; continuing`);
     }
   }
 
@@ -180,7 +192,7 @@ export class MelviewUnit extends EventEmitter {
         }
       }
     }
-    this.emit('update');
+    this.notify();
   }
 
   /**
@@ -219,7 +231,7 @@ export class MelviewUnit extends EventEmitter {
         commands = commands.filter(c => c.key !== 'PW');
       } else if (wasHeld && this.raw && !!this.raw.power === on) {
         commands = commands.filter(c => c.key !== 'PW'); // already there: the held change is simply dropped
-        this.emit('update');
+        this.notify();
       }
     }
     if (commands.length === 0) {
@@ -259,7 +271,7 @@ export class MelviewUnit extends EventEmitter {
     }, delay);
     timer.unref?.();
     this.held = { on, timer };
-    this.emit('update');
+    this.notify();
   }
 
   private applyReply(reply: Partial<MelviewState>): void {
@@ -274,7 +286,7 @@ export class MelviewUnit extends EventEmitter {
     }
     this.state = next as unknown as MelviewState;
     this.online = true;
-    this.emit('update');
+    this.notify();
   }
 
   /** Push the command over the LAN; if the adapter moved address, look it up again and retry once. */
@@ -305,7 +317,7 @@ export class MelviewUnit extends EventEmitter {
   setWifi(raw: unknown): void {
     if (raw !== this.wifi) {
       this.wifi = raw;
-      this.emit('update');
+      this.notify();
     }
   }
 
